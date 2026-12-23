@@ -425,11 +425,15 @@ export async function startMockPve({ port = 0 } = {}) {
     if (rest === '/snapshot' && req.method === 'POST') { const b = await body(req); const v = vms.get(vmid);
       return send(res, task('qmsnapshot', vmid, 800, () => { (v.snaps ??= []).push({ name: b.snapname, description: b.description ?? '', snaptime: Math.floor(Date.now() / 1000), vmstate: b.vmstate ? 1 : 0 }); })); }
     if (rest === '/snapshot') return send(res, [...(vms.get(vmid)?.snaps ?? []), { name: 'current' }]);
+    if (rest === '/termproxy') return send(res, {port:5901, ticket:'PVEVNC:abc', user:'panel@pve!panel'});
     if (rest === '/vncproxy') return send(res, {port:5900, ticket:'PVEVNC:abc'});
     send(res, null, 501);
   });
   const wss = new WebSocketServer({ noServer: true });
-  srv.on('upgrade', (req, sock, head) => { wss.handleUpgrade(req, sock, head, (ws) => ws.send('RFB 003.008\n')); });
+  srv.on('upgrade', (req, sock, head) => { wss.handleUpgrade(req, sock, head, (ws) => {
+    if (!req.url.includes('port=5901')) return ws.send('RFB 003.008\n');
+    ws.once('message', (login) => (String(login) === 'panel@pve!panel:PVEVNC:abc\n' ? ws.send('OK') : ws.close()));
+  }); });
 
 
   await new Promise((resolve) => srv.listen(port, '127.0.0.1', resolve));

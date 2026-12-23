@@ -148,6 +148,12 @@ const customer = await buildServer('customer', async (app) => {
     decorateReply: false,
     allowedPath: (p) => p.startsWith('/core/') || p.startsWith('/vendor/'),
   });
+  await app.register(fastifyStatic, {
+    root: ['lib', 'css'].map((dir) => path.join(root, 'node_modules', '@xterm', 'xterm', dir)),
+    prefix: '/xterm/',
+    decorateReply: false,
+    allowedPath: (p) => p === '/xterm.mjs' || p === '/xterm.css',
+  });
 });
 
 // ---- Admin interface --------------------------------------------------------

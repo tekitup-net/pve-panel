@@ -31,17 +31,24 @@ export default async function consoleRoutes(app) {
       return reply.code(409).send({ error: 'Start the server to open its console' });
     }
 
-    const vnc = await pve.post(`${guestPath(guest)}/vncproxy`, { websocket: 1 });
+    // A VM whose screen is a serial port sends text: a real terminal instead of a picture.
+    const { vga } = await pve.get(`${guestPath(guest)}/config`);
+    const terminal = /^(type=)?serial\d/.test(vga ?? '');
+    const vnc = terminal
+      ? await pve.post(`${guestPath(guest)}/termproxy`)
+      : await pve.post(`${guestPath(guest)}/vncproxy`, { websocket: 1 });
     const id = crypto.randomBytes(24).toString('base64url');
     sessions.set(id, {
       userId: req.account.id,
       guest,
       port: vnc.port,
       ticket: vnc.ticket,
+      login: terminal ? `${vnc.user}:${vnc.ticket}\n` : null,
       expires: Date.now() + SESSION_TTL_MS,
     });
     audit(req, vmid, 'console_open');
 
+    if (terminal) return { session: id, terminal, name: guest.name };
     // noVNC uses the Proxmox ticket as the VNC password.
     return { session: id, password: vnc.ticket, name: guest.name };
   });
@@ -77,6 +84,7 @@ export default async function consoleRoutes(app) {
     });
 
     upstream.on('open', () => {
+      if (s.login) upstream.send(s.login);
       for (const [data, isBinary] of queue) upstream.send(data, { binary: isBinary });
       queue.length = 0;
     });
