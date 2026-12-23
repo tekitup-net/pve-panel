@@ -217,6 +217,8 @@ function renderHome() {
     ? `${n} server${n === 1 ? '' : 's'}, ${running} running.`
     : state.account.canCreate
       ? 'You have no servers yet. Create your first one; it is ready to use in a few minutes.'
+      : state.account.systems ? 'Your server is waiting for you. Choose its system.'
+      : state.account.system ? `Your server with ${state.account.system} is being created. It appears here in a few minutes.`
       : 'You have no servers yet. When your provider adds one to your account, it appears here.';
 
   $('#detail').innerHTML = `
@@ -228,11 +230,25 @@ function renderHome() {
         </div>
         ${state.account.canCreate ? `<button class="btn primary" data-open-create>${icon('plus')}<span>New server</span></button>` : ''}
       </header>
+      ${!n && state.account.systems ? `
+        <form class="create-form" id="choose-system">
+          <fieldset>
+            <legend>System</legend>
+            <div class="choices">${Object.entries(state.account.systems).map(([id, name], i) => `
+              <label class="choice">
+                <input type="radio" name="system" value="${esc(id)}" ${i ? '' : 'checked'}>
+                <span><strong>${esc(name)}</strong></span>
+              </label>`).join('')}
+            </div>
+            <p class="muted">Changing it later erases the server. Not sure? Keep Ubuntu.</p>
+            <div><button class="btn primary">Create my server</button></div>
+          </fieldset>
+        </form>` : `
       <section class="map-card" aria-label="Network map">
         <div id="netmap-holder"></div>
         ${state.account.network ? `<p class="map-note">Servers in your private network reach the internet and each other.
           Other customers and internal networks are blocked.</p>` : ''}
-      </section>
+      </section>`}
       ${n ? `
         <section class="server-list">
           <h2 class="h2">${icon('server', { size: 18, cls: 'head-icon' })}Servers</h2>
@@ -244,6 +260,37 @@ function renderHome() {
   state.mapAnimated = true;
   renderMap(animate);
 }
+
+$('#detail').addEventListener('submit', async (e) => {
+  if (e.target.id === 'reinstall-system') {
+    e.preventDefault();
+    const { vmid } = state.detail;
+    const system = e.target.system.value;
+    const sure = await promptText(`Erase this server and install ${state.detail.systems[system]}?`, {
+      hint: 'Nothing can be recovered. Type ERASE to confirm.', okLabel: 'Erase and reinstall', pattern: 'ERASE', danger: true,
+    });
+    if (!sure) return;
+    try {
+      await api(`/api/vms/${vmid}/system`, { method: 'POST', body: { system } });
+      await loadList();
+      await loadDetail();
+    } catch (ex) {
+      fail(ex);
+    }
+    return;
+  }
+  if (e.target.id !== 'choose-system') return;
+  e.preventDefault();
+  const button = e.target.querySelector('button');
+  button.disabled = true;
+  try {
+    await api('/api/system', { method: 'POST', body: { system: e.target.system.value } });
+  } catch (ex) {
+    fail(ex);
+  }
+  state.account = await api('/api/account').catch(() => state.account);
+  if (state.view === 'overview') renderHome();
+});
 
 async function select(vmid) {
   if (!state.vms.some((v) => v.vmid === vmid)) return openHome();
@@ -281,7 +328,7 @@ function renderPending(vm) {
       ${vm.progress ? `<p class="progress-step"><span class="spinner" aria-hidden="true"></span>${esc(vm.progress)}…</p>` : ''}
       <p>Your server is being set up. Linux servers are usually ready in a few minutes; Windows
         servers take 10 to 20 minutes because Windows finishes its own setup first. This page updates by itself.</p>
-      <p class="muted">When it's ready you can sign in with the user and password or SSH key you chose.</p>`,
+      <p class="muted">When it's ready, its Console tab opens a session as the user "student".</p>`,
     deleting: '<p class="progress-step"><span class="spinner" aria-hidden="true"></span>Deleting the server and its disks…</p>',
     failed: `
       <p>Setting up this server didn't work.</p>
@@ -364,7 +411,7 @@ function renderTab() {
 
 function renderOverview(body) {
   const vm = state.detail;
-  const ips = vm.ips?.length ? vm.ips.map((ip) => `<div class="mono">${esc(ip)}</div>`).join('')
+  const ips = vm.ips?.length ? vm.ips.map((ip) => `<div><span class="mono">${esc(ip)}</span>${/^10\./.test(ip) ? ' <span class="muted">private, not reachable from the Internet</span>' : ''}</div>`).join('')
     : vm.type === 'qemu' ? '<span class="muted">Install the QEMU guest agent to show addresses</span>'
     : '<span class="muted">–</span>';
 
@@ -404,6 +451,17 @@ function renderOverview(body) {
         </div>
         <button class="btn danger" data-reinstall>${icon('restart')}<span>Reinstall…</span></button>
       </div>` : ''}
+    ${vm.systems ? `
+      <form class="danger-zone" id="reinstall-system">
+        <div>
+          <h2>Reinstall</h2>
+          <p class="muted">Start again with a new system. Everything on the server is erased, snapshots too.
+            Its addresses and its size stay. It takes a few minutes.</p>
+          <label>System <select name="system">${Object.entries(vm.systems).map(([id, name]) =>
+            `<option value="${esc(id)}">${esc(name)}</option>`).join('')}</select></label>
+        </div>
+        <button class="btn danger">${icon('restart')}<span>Reinstall…</span></button>
+      </form>` : ''}
     ${vm.deletable ? `
       <div class="danger-zone">
         <div>
@@ -1929,12 +1987,13 @@ async function startApp(me) {
 
     const before = new Map(state.vms.map((v) => [v.vmid, `${v.state}/${v.status}/${v.progress}`]));
     await loadList().catch(() => {});
-    if (pending) state.account = await api('/api/account').catch(() => state.account);
+    const offer = !!state.account.systems;
+    if (pending || !state.vms.length) state.account = await api('/api/account').catch(() => state.account);
 
     if (state.view === 'overview') {
       // Redraw only when something visible changed (keeps keyboard focus otherwise).
       const after = state.vms.map((v) => `${v.vmid}/${v.state}/${v.status}/${v.progress}`).join();
-      if (after !== [...before].map(([id, v]) => `${id}/${v}`).join()) renderHome();
+      if (after !== [...before].map(([id, v]) => `${id}/${v}`).join() || offer !== !!state.account.systems) renderHome();
       return;
     }
     if (state.view !== 'server' || !state.selected) return;

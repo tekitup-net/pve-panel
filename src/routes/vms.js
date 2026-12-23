@@ -25,6 +25,28 @@ const insertTask = db.prepare(
 );
 const findTask = db.prepare('SELECT * FROM tasks WHERE upid = ? AND user_id = ?');
 
+// TekitUp: the student chooses, vm-creator makes the server. The same names are in its provision.py.
+const SYSTEMS = { 'ubuntu-26.04': 'Ubuntu 26.04 LTS', 'debian-13': 'Debian 13', 'almalinux-10': 'AlmaLinux 10' };
+const systemOf = db.prepare('SELECT os FROM users WHERE id = ?');
+const chooseSystem = db.prepare("UPDATE users SET os = ? WHERE id = ? AND os = ''");
+const askReinstall = db.prepare('UPDATE vms SET reinstall = ? WHERE vmid = ? AND reinstall IS NULL');
+const SYSTEM_BODY = {
+  type: 'object',
+  required: ['system'],
+  additionalProperties: false,
+  properties: { system: { type: 'string', enum: Object.keys(SYSTEMS) } },
+};
+
+/**
+ * The fixed addresses of a server, IPv6 first: known without the guest agent.
+ * The tag ip-191.96.88.80 gives the public IPv4 that the firewall sends to it.
+ */
+function fixedIps({ ipconfig0, tags }) {
+  const [ip6, ip] = ['ip6', 'ip'].map((k) => new RegExp(`(?:^|,)${k}=([0-9a-f.:]+)/`, 'i').exec(ipconfig0 ?? '')?.[1]);
+  const ips = [ip6, /(?:^|[;, ])ip-(\d+(?:\.\d+){3})(?=[;, ]|$)/.exec(tags ?? '')?.[1], ip];
+  return ips.some(Boolean) ? ips.filter(Boolean) : null;
+}
+
 const POWER_ACTIONS = {
   qemu: ['start', 'shutdown', 'reboot', 'stop'],
   lxc: ['start', 'shutdown', 'reboot', 'stop'],
@@ -51,8 +73,8 @@ async function ownedGuest(req) {
   if (!Number.isInteger(vmid) || vmid < 100) throw notFound();
   const row = ownedByUser.get(vmid, req.account.id);
   if (!row) throw notFound();
-  if (row.state !== 'ready') {
-    const err = new Error(row.state === 'creating'
+  if (row.state !== 'ready' || row.reinstall) {
+    const err = new Error(row.state === 'creating' || row.reinstall
       ? 'This server is still being set up'
       : row.state === 'deleting' ? 'This server is being deleted' : 'This server could not be set up');
     err.statusCode = 409;
@@ -105,9 +127,9 @@ function summarize(row, guest) {
     os: osOf(row, guest?.ostype),
     vmid: row.vmid,
     type: row.type,
-    state: row.state,
+    state: row.reinstall ? 'creating' : row.state,
     error: row.state === 'failed' ? row.error : null,
-    progress: row.state === 'creating' ? row.progress : null,
+    progress: row.reinstall ? `Reinstalling with ${SYSTEMS[row.reinstall]}` : row.state === 'creating' ? row.progress : null,
     deletable: !!row.created_by_customer,
     reinstallable: !!row.created_by_customer,
     expiry: expiryInfo(row, expirySettings()),
@@ -169,7 +191,9 @@ export default async function vmRoutes(app) {
     // Version number only; commit, build date and update status stay admin-only.
     const panelVersion = config.showVersionToCustomers ? versionInfo.version : null;
     const backups = backupsAvailableFor(a.id);
-    if (!a.can_create) return { canCreate: false, network, vpn, tailscale, panelVersion, backups };
+    const { os } = systemOf.get(a.id);
+    const choice = { systems: os === '' ? SYSTEMS : null, system: SYSTEMS[os] ?? null };
+    if (!a.can_create) return { canCreate: false, network, vpn, tailscale, panelVersion, backups, ...choice };
     return {
       canCreate: true,
       limits: limitsOf(a),
@@ -181,6 +205,25 @@ export default async function vmRoutes(app) {
       panelVersion,
       backups,
     };
+  });
+
+  app.post('/api/system', {
+    schema: { body: SYSTEM_BODY },
+  }, async (req, reply) => {
+    if (!chooseSystem.run(req.body.system, req.account.id).changes) {
+      return reply.code(409).send({ error: 'There is nothing to choose, or it is already done' });
+    }
+    audit(req, null, 'system_chosen', { system: req.body.system });
+    return reply.code(202).send({ system: SYSTEMS[req.body.system] });
+  });
+
+  app.post('/api/vms/:vmid/system', {
+    schema: { body: SYSTEM_BODY },
+  }, async (req, reply) => {
+    const { row } = await ownedGuest(req);
+    askReinstall.run(req.body.system, row.vmid);
+    audit(req, row.vmid, 'reinstall_asked', { system: req.body.system });
+    return reply.code(202).send({ started: true });
   });
 
   app.get('/api/templates', async (req, reply) => {
@@ -461,7 +504,8 @@ export default async function vmRoutes(app) {
       memoryMb: status.status === 'running' && status.maxmem ? Math.round(status.maxmem / 2 ** 20) : (Number(cfg.memory) || null),
       cores: status.status === 'running' && status.cpus ? status.cpus : (Number(cfg.cores) || 1) * (Number(cfg.sockets) || 1),
       ipconfig: cfg.ipconfig0 ?? cfg.net0 ?? null,
-      ips,
+      ips: fixedIps(cfg) ?? ips,
+      systems: SYSTEMS,
       pendingSize,
       resizable: !!row.created_by_customer,
       netin: status.netin ?? 0,

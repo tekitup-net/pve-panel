@@ -139,6 +139,10 @@ db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS users_oidc_identity
 
 // Deleting a customer is a background job (servers, VPN, network, then the account)
 addColumn('users', 'deleting', 'INTEGER NOT NULL DEFAULT 0');
+// TekitUp: NULL until vm-creator offers a server, then '' until the student chooses its system
+addColumn('users', 'os', 'TEXT');
+// TekitUp: the system a student asked to reinstall, until vm-creator has done it
+addColumn('vms', 'reinstall', 'TEXT');
 addColumn('users', 'deletion_error', 'TEXT');
 
 // Proxmox OS type of each server (e.g. "win11", "l26"), remembered so lists and
