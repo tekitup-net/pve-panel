@@ -411,9 +411,10 @@ function renderTab() {
 
 function renderOverview(body) {
   const vm = state.detail;
-  const ips = vm.ips?.length ? vm.ips.map((ip) => `<div><span class="mono">${esc(ip)}</span>${/^10\./.test(ip) ? ' <span class="muted">private, not reachable from the Internet</span>' : ''}</div>`).join('')
-    : vm.type === 'qemu' ? '<span class="muted">Install the QEMU guest agent to show addresses</span>'
-    : '<span class="muted">–</span>';
+  const none = vm.type === 'qemu' && !vm.ips?.length ? 'Install the QEMU guest agent to show addresses' : 'None';
+  const addresses = (family) => vm.ips?.filter((ip) => ip.includes(':') === (family === 6))
+    .map((ip) => `<div><span class="mono">${esc(ip)}</span>${/^10\./.test(ip) ? ' <span class="muted">private, not reachable from the Internet</span>' : ''}</div>`)
+    .join('') || `<span class="muted">${none}</span>`;
 
   body.innerHTML = `
     <dl class="specs">
@@ -422,7 +423,10 @@ function renderOverview(body) {
       <div><dt>${specIcon('cpu')}CPU cores</dt><dd>${vm.cores ?? '–'}</dd></div>
       <div><dt>${specIcon('memory')}Memory</dt><dd>${vm.memoryMb ? bytes(vm.memoryMb * 1024 * 1024) : bytes(vm.maxmem)}</dd></div>
       <div><dt>${specIcon('disk')}Disk</dt><dd>${bytes(vm.maxdisk)}</dd></div>
-      <div class="wide"><dt>${specIcon('globe')}IP addresses</dt><dd>${ips}</dd></div>
+    </dl>
+    <dl class="specs cols-2">
+      <div><dt>${specIcon('globe')}IPv4</dt><dd>${addresses(4)}</dd></div>
+      <div><dt>${specIcon('globe')}IPv6</dt><dd>${addresses(6)}</dd></div>
     </dl>
     ${vm.pendingSize ? `
       <div class="notice warn size-pending">
@@ -483,14 +487,15 @@ async function loadCharts() {
     const el = $('#charts');
     if (!el) return;
 
-    const last = [...points].reverse().find((p) => p.cpu != null) ?? {};
-    const maxmem = last.maxmem || state.detail.maxmem || 1;
-
-    el.innerHTML = `
-      ${chart('CPU', pct(last.cpu), [points.map((p) => p.cpu)], 1)}
-      ${chart('Memory', `${bytes(last.mem)} of ${bytes(maxmem)}`, [points.map((p) => p.mem)], maxmem)}
-      ${chart('Network', `${bytes(last.netin)}/s in`, [points.map((p) => p.netin), points.map((p) => p.netout)], null,
-        ['Incoming', 'Outgoing'])}`;
+    const maxmem = points.findLast((p) => p.maxmem)?.maxmem || state.detail.maxmem || 1;
+    const rate = (n) => (n == null ? '–' : `${bytes(n)}/s`);
+    const cpu = (x) => (x == null ? '–' : `${(x * 100).toFixed(x < 0.1 ? 1 : 0)}%`);
+    drawCharts(el, points, [
+      { title: 'CPU', unit: cpu, series: [['Used', 'cpu']], max: [0.1, 0.25, 0.5].find((m) => points.every((p) => (p.cpu ?? 0) <= m)) ?? 1 },
+      { title: 'Memory', unit: bytes, series: [['Used', 'mem']], max: maxmem },
+      { title: 'Network', unit: rate, series: [['Incoming', 'netin'], ['Outgoing', 'netout']] },
+      { title: 'Disk', unit: rate, series: [['Read', 'diskread'], ['Written', 'diskwrite']] },
+    ]);
   } catch (err) { fail(err); }
 }
 
@@ -503,37 +508,88 @@ const imageIcon = (t) => {
 /** A small tinted icon tile in front of a fact (server page). */
 const specIcon = (name) => `<span class="spec-ico">${icon(name, { size: 18 })}</span>`;
 
-/** Minimal dependency-free SVG area/line chart. */
-function chart(title, current, series, fixedMax, legend) {
-  const W = 300, H = 90;
-  const all = series.flat().filter((v) => v != null);
-  const max = fixedMax ?? Math.max(1, ...all) * 1.1;
-  const colors = ['var(--chart-a)', 'var(--chart-b)'];
-  const gid = `g${Math.random().toString(36).slice(2, 8)}`;
-  const defs = `<defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1">
-    <stop offset="0" stop-color="var(--chart-a)" stop-opacity="0.24"/><stop offset="1" stop-color="var(--chart-a)" stop-opacity="0.02"/></linearGradient></defs>`;
+/** The round value just above the highest one: 1, 2, 5, 10… of B, KB, MB or GB. */
+function roundMax(highest) {
+  const unit = 1024 ** Math.max(1, Math.floor(Math.log(Math.max(1, highest)) / Math.log(1024)));
+  return unit * ([1, 2, 5, 10, 20, 50, 100, 200, 500].find((n) => n * unit >= highest) ?? 1024);
+}
 
-  const paths = series.map((values, i) => {
-    const n = values.length;
-    if (n < 2) return '';
-    let d = '';
-    values.forEach((v, j) => {
-      if (v == null) return;
-      const x = (j / (n - 1)) * W;
-      const y = H - Math.min(1, v / max) * (H - 4) - 2;
-      d += `${d ? 'L' : 'M'}${x.toFixed(1)},${y.toFixed(1)}`;
-    });
-    if (!d) return '';
-    const area = i === 0 ? `<path d="${d}L${W},${H}L0,${H}Z" fill="url(#${gid})"/>` : '';
-    return `${area}<path d="${d}" fill="none" stroke="${colors[i]}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>`;
+/** Minimal dependency-free SVG charts. The pointer, or the arrow keys, read the values of one moment. */
+function drawCharts(el, points, charts) {
+  const W = 300, H = 100, end = points.length - 1;
+  if (end < 1) { el.innerHTML = '<p class="muted">No data yet.</p>'; return; }
+  const longRange = ['week', 'month'].includes(state.timeframe);
+  const at = (i, full) => new Date(points[i].time * 1000).toLocaleString('en-GB', full || longRange
+    ? { day: 'numeric', month: 'short', ...(full && { hour: '2-digit', minute: '2-digit' }) } : { hour: '2-digit', minute: '2-digit' });
+  const latest = (key) => points.findLast((p) => p[key] != null)?.[key];
+  const color = (i) => `var(--chart-${'ab'[i]})`;
+
+  el.innerHTML = charts.map(({ title, unit, series, max }) => {
+    max ??= roundMax(Math.max(0, ...series.flatMap(([, key]) => points.map((p) => p[key] ?? 0))));
+    const lines = series.map(([, key], i) => {
+      // A gap in the data (the server was off) is a gap in the line.
+      const parts = [];
+      points.forEach((p, j) => {
+        if (p[key] == null) return;
+        if (!j || points[j - 1][key] == null) parts.push([]);
+        parts.at(-1).push([(j / end) * W, H - Math.min(1, p[key] / max) * H]);
+      });
+      return parts.map((part) => {
+        const line = part.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join('L');
+        const area = series.length === 1 ? `<path d="M${part[0][0]},${H}L${line}L${part.at(-1)[0]},${H}Z" fill="${color(i)}" opacity="0.14"/>` : '';
+        return `${area}<path d="M${line}" fill="none" stroke="${color(i)}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>`;
+      }).join('');
+    }).join('');
+    const now = series.map(([name, key]) => `${name} ${unit(latest(key))}`).join(', ');
+    return `
+      <figure class="chart">
+        <h3>${title} ${series.length === 1 ? `<span>${unit(latest(series[0][1]))}${title === 'Memory' ? ` of ${bytes(max)}` : ''}</span>` : `<span class="legend">${
+          series.map(([name, key], i) => `<span><i style="background:${color(i)}"></i>${name} <b>${unit(latest(key))}</b></span>`).join('')}</span>`}</h3>
+        <div class="plot">
+          <div class="plot-y" aria-hidden="true"><span>${unit(max)}</span><span>${unit(max / 2)}</span><span>0</span></div>
+          <div class="plot-area" tabindex="0" role="img" aria-label="${title}. Now: ${now}">
+            <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${lines}</svg>
+            <div class="plot-cursor" hidden></div>
+            <div class="plot-tip" role="status" hidden></div>
+          </div>
+          <div class="plot-x" aria-hidden="true">${[0, end >> 1, end].map((i) => `<span>${at(i)}</span>`).join('')}</div>
+        </div>
+      </figure>`;
   }).join('');
 
-  return `
-    <figure class="chart" style="margin:0">
-      <h3>${esc(title)} <span>${esc(current)}</span></h3>
-      <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${esc(title)} over time">${defs}${paths}</svg>
-      ${legend ? `<div class="legend">${legend.map((l, i) => `<span><i style="background:${colors[i]}"></i>${esc(l)}</span>`).join('')}</div>` : ''}
-    </figure>`;
+  const areas = [...el.querySelectorAll('.plot-area')];
+  let shown = end;
+  const show = (area, i) => {
+    shown = Math.min(end, Math.max(0, i));
+    for (const a of areas) {
+      const [cursor, tip] = [a.querySelector('.plot-cursor'), a.querySelector('.plot-tip')];
+      cursor.hidden = !area;
+      tip.hidden = a !== area;
+      cursor.style.left = `${(shown / end) * 100}%`;
+    }
+    if (!area) return;
+    const { unit, series } = charts[areas.indexOf(area)];
+    const tip = area.querySelector('.plot-tip');
+    tip.innerHTML = `<div class="muted">${at(shown, true)}</div>${series.map(([name, key], n) =>
+      `<div><i style="background:${color(n)}"></i><b>${unit(points[shown][key])}</b> ${name}</div>`).join('')}`;
+    tip.style[shown > end / 2 ? 'right' : 'left'] = `calc(${(shown > end / 2 ? 1 - shown / end : shown / end) * 100}% + 10px)`;
+    tip.style[shown > end / 2 ? 'left' : 'right'] = 'auto';
+  };
+  for (const area of areas) {
+    const follow = (e) => {
+      const box = area.getBoundingClientRect();
+      show(area, Math.round(((e.clientX - box.left) / box.width) * end));
+    };
+    area.addEventListener('pointermove', follow);
+    area.addEventListener('pointerdown', follow);
+    area.addEventListener('pointerleave', () => show());
+    area.addEventListener('focus', () => area.matches(':focus-visible') && show(area, end));
+    area.addEventListener('blur', () => show());
+    area.addEventListener('keydown', (e) => {
+      const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+      if (step) { e.preventDefault(); show(area, shown + step); }
+    });
+  }
 }
 
 async function renderSnapshots(body) {
@@ -580,10 +636,12 @@ async function renderSnapshots(body) {
 function renderConsole(body) {
   const running = state.detail.status === 'running';
   body.innerHTML = `
-    <div class="section-head"><h2>Console</h2></div>
-    <p class="muted" style="max-width:60ch">The console shows your server's screen as if a monitor were attached. Use it when you can't reach the server over SSH or remote desktop.</p>
-    <button class="btn primary" id="open-console" ${running ? '' : 'disabled'}>${icon('terminal')}<span>Open console</span></button>
-    ${running ? '' : '<p class="muted">Start the server to open its console.</p>'}`;
+    <div class="section-head">
+      <h2>Console</h2>
+      ${running ? `<button class="btn" id="open-console">${icon('terminal')}<span>Open in a new window</span></button>` : ''}
+    </div>
+    ${running ? `<iframe class="console-frame" title="Console" src="/console.html?vmid=${state.selected}"></iframe>`
+      : '<p class="muted">Start the server to open its console.</p>'}`;
 }
 
 // ---------- remote access (Tailscale) ---------------------------------------
@@ -2006,6 +2064,7 @@ async function startApp(me) {
     }
     const changed = before.get(now.vmid) !== `${now.state}/${now.status}/${now.progress}`;
     if (changed && !state.busy.has(now.vmid) && (now.state !== 'ready' || state.tab === 'overview')) loadDetail();
+    else if (tick % 12 === 0 && state.tab === 'overview' && !$('.plot-tip:not([hidden])')) loadCharts(); // Proxmox has a new point each minute
   }, 5_000);
 }
 

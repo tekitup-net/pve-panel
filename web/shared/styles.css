@@ -492,13 +492,21 @@ img.brand-logo { width: auto; max-width: 180px; object-fit: contain; }
 .specs .wide { grid-column: 1 / -1; }
 .specs dd .muted { font-weight: 400; }
 .specs.cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.specs.cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 
-.charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
-.chart { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); padding: 16px 18px 12px; }
+.charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(400px, 100%), 1fr)); gap: 14px; }
+.chart { margin: 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); padding: 16px 18px 12px; }
 .chart h3 { font-size: 14px; font-weight: 600; margin: 0; display: flex; justify-content: space-between; gap: 8px; }
 .chart h3 span { font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
-.chart svg { width: 100%; height: 96px; display: block; margin-top: 10px; }
-.legend { display: flex; gap: 14px; font-size: 12.5px; color: var(--muted); margin-top: 6px; }
+.plot { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 10px; margin-top: 16px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.plot-y { display: flex; flex-direction: column; justify-content: space-between; margin: -8px 0; min-width: 52px; text-align: right; white-space: nowrap; }
+.plot-x { grid-column: 2; display: flex; justify-content: space-between; }
+.plot-area { position: relative; height: 130px; background: linear-gradient(var(--line), var(--line)) 0 0 / 100% 1px no-repeat, linear-gradient(var(--line), var(--line)) 0 50% / 100% 1px no-repeat, linear-gradient(var(--line), var(--line)) 0 100% / 100% 1px no-repeat; }
+.plot-area svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.plot-cursor { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--muted); pointer-events: none; }
+.plot-tip { position: absolute; top: 4px; z-index: 1; padding: 8px 10px; border-radius: var(--r-md); background: var(--surface-2); border: 1px solid var(--line); color: var(--ink); line-height: 1.6; white-space: nowrap; pointer-events: none; }
+.plot-tip i { display: inline-block; width: 12px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 6px; }
+.legend { display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: 12.5px; color: var(--muted); }
 .legend i { display: inline-block; width: 12px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 6px; }
 
 .segmented { display: inline-flex; padding: 3px; gap: 2px; border-radius: 10px; background: color-mix(in srgb, var(--line) 60%, transparent); }
@@ -956,7 +964,9 @@ label { font-weight: 600; }
 /* Charts */
 .chart { padding: 16px 18px 12px; }
 .chart h3 { font-size: 13.5px; color: var(--muted); font-weight: 500; }
-.chart h3 span { font-size: 15px; font-weight: 600; }
+.chart h3 > span:not(.legend) { font-size: 15px; font-weight: 600; }
+.chart h3 .legend span { color: var(--muted); font-weight: 500; }
+.chart h3 .legend b { color: var(--ink); font-weight: 600; }
 
 /* Danger zone: calm, still clearly different */
 .danger-zone {
@@ -1073,10 +1083,11 @@ dialog::backdrop { background: color-mix(in srgb, #0b151b 42%, transparent); bac
   .snap-form, .user-form, .grid-2, .grid-3 { grid-template-columns: 1fr; }
   .nd-grid { grid-template-columns: 1fr; }
   .qr { max-width: 220px; }
-  .specs.cols-3 { grid-template-columns: 1fr; }
+  .specs.cols-3, .specs.cols-2 { grid-template-columns: 1fr; }
   .specs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   /* an odd fact before the full-width one takes the whole row (no empty cell) */
-  .specs:not(.cols-3) > div:nth-child(odd):nth-last-child(2) { grid-column: 1 / -1; }
+  .specs:not(.cols-3) > div:nth-child(odd):nth-last-child(2):has(+ .wide) { grid-column: 1 / -1; }
+  .specs > div:nth-child(odd):last-child { grid-column: 1 / -1; }
   .shell { background: var(--bg); }
   .map-card { overflow-x: auto; }
   .netmap { min-width: 600px; }
@@ -1164,3 +1175,5 @@ dialog::backdrop { background: color-mix(in srgb, #0b151b 42%, transparent); bac
 .schedule-grid :is(select, input, .btn) { height: 46px; box-sizing: border-box; }
 .file-list a.btn, .backup-list a.btn { text-decoration: none; }
 .choice-tag { font-weight: 600; margin-left: 4px; vertical-align: 1px; }
+
+.console-frame { display: block; width: 100%; height: max(420px, calc(100vh - 320px)); border: 1px solid var(--line); border-radius: 8px; background: #000; }

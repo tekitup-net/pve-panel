@@ -90,3 +90,15 @@ test('required 2FA: set up at first sign-in, then codes; replay and reused recov
   const off = await c.post('/api/account/2fa/disable', { code: activated.json.recoveryCodes[2] });
   assert.equal(off.status, 403);
 });
+
+test('only our own pages may show the console in a frame, and nothing else', async () => {
+  for (const [url, option, ancestors] of [
+    [`${stack.customerUrl}/console.html?vmid=101`, 'SAMEORIGIN', "'self'"],
+    [`${stack.customerUrl}/`, 'DENY', "'none'"],
+    [`${stack.adminUrl}/`, 'DENY', "'none'"],
+  ]) {
+    const { headers } = await fetch(url);
+    assert.equal(headers.get('x-frame-options'), option, url);
+    assert.ok(headers.get('content-security-policy').includes(`frame-ancestors ${ancestors}`), url);
+  }
+});

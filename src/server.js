@@ -54,7 +54,9 @@ function securityHeaders(app) {
   app.addHook('onSend', async (req, reply, payload) => {
     reply.header('X-Content-Type-Options', 'nosniff');
     if (req.url.startsWith('/branding/')) return payload; // keeps its own sandbox policy
-    reply.header('X-Frame-Options', 'DENY');
+    // The Console tab shows this page in a frame. Other sites still can't.
+    const framed = req.url.split('?')[0] === '/console.html';
+    reply.header('X-Frame-Options', framed ? 'SAMEORIGIN' : 'DENY');
     reply.header('Referrer-Policy', 'same-origin');
     reply.header('Content-Security-Policy', [
       "default-src 'self'",
@@ -62,7 +64,7 @@ function securityHeaders(app) {
       "img-src 'self' data:",
       "style-src 'self' 'unsafe-inline'", // inline widths on meters
       "font-src 'self'", // Inter and JetBrains Mono are served by the panel itself
-      "frame-ancestors 'none'",
+      `frame-ancestors ${framed ? "'self'" : "'none'"}`,
     ].join('; '));
     return payload;
   });

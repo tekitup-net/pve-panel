@@ -4,6 +4,7 @@ const title = document.getElementById('console-title');
 const led = document.getElementById('console-led');
 const cad = document.getElementById('cad');
 const paste = document.getElementById('paste');
+const reconnect = document.getElementById('reconnect');
 let rfb;
 let term;
 
@@ -36,7 +37,8 @@ async function connect() {
     rfb.focus();
   });
   rfb.addEventListener('disconnect', (e) => {
-    setState(e.detail.clean ? 'Disconnected. Reload to reconnect.' : 'Connection lost. Reload to reconnect.');
+    setState(e.detail.clean ? 'Disconnected' : 'Connection lost');
+    reconnect.hidden = false;
     cad.disabled = paste.disabled = true;
   });
   rfb.addEventListener('credentialsrequired', () => rfb.sendCredentials({ password: data.password }));
@@ -105,12 +107,14 @@ async function openTerminal(url, name) {
     term.write(bytes);
   });
   socket.addEventListener('close', () => {
-    setState('Disconnected. Reload to reconnect.');
+    setState('Disconnected');
+    reconnect.hidden = false;
     paste.disabled = true;
   });
 }
 
 cad.addEventListener('click', () => rfb?.sendCtrlAltDel());
+reconnect.addEventListener('click', () => location.reload());
 
 // Types clipboard text key by key; useful for pasting passwords into a login prompt.
 paste.addEventListener('click', async () => {
