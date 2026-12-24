@@ -267,7 +267,8 @@ const sshKeysField = () => `
   <label>SSH public keys
     <textarea name="sshKeys" rows="3" maxlength="8000" spellcheck="false" placeholder="ssh-ed25519 AAAA… you@laptop">${esc(state.account.sshKeys)}</textarea>
     <span class="hint">Optional, one per line. To connect with <span class="mono">ssh student@</span> and the address of the server.
-      No key yet? Run <span class="mono">ssh-keygen</span> on your computer, and paste the file that ends with <span class="mono">.pub</span>.</span>
+      No key yet? Run <span class="mono">ssh-keygen</span> on your computer, and paste the file that ends with <span class="mono">.pub</span>.
+      Kept here for your next reinstall.</span>
   </label>`;
 
 $('#detail').addEventListener('submit', async (e) => {
@@ -501,7 +502,7 @@ async function loadCharts() {
     const el = $('#charts');
     if (!el) return;
 
-    const maxmem = points.findLast((p) => p.maxmem)?.maxmem || state.detail.maxmem || 1;
+    const maxmem = state.detail.maxmem || points.findLast((p) => p.maxmem)?.maxmem || 1;
     const rate = (n) => (n == null ? '–' : `${bytes(n)}/s`);
     const cpu = (x) => (x == null ? '–' : `${(x * 100).toFixed(x < 0.1 ? 1 : 0)}%`);
     drawCharts(el, points, [

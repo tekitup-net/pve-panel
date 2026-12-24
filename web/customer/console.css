@@ -5,3 +5,5 @@
 }
 .console-bar .spacer { flex: 1; }
 #screen { flex: 1; min-height: 0; }
+/* the letter spacing of the panel makes xterm too narrow: the 80th column was cut */
+#screen { letter-spacing: normal; }
