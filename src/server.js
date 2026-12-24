@@ -106,6 +106,14 @@ async function brandingFiles(app) {
   });
 }
 
+/** Who a rate limit counts: an IPv4 address, or an IPv6 /64, as one machine can use all of it. */
+function sender(ip) {
+  if (!ip.includes(':') || ip.includes('.')) return ip;
+  const [start, end] = ip.split('::').map((part) => part.split(':').filter(Boolean));
+  const zeros = end ? Array(Math.max(0, 8 - start.length - end.length)).fill('0') : [];
+  return [...start, ...zeros, ...(end ?? [])].slice(0, 4).join(':');
+}
+
 async function buildServer(name, setup) {
   const app = Fastify({
     logger: { base: { server: name } },
@@ -115,7 +123,7 @@ async function buildServer(name, setup) {
   app.setErrorHandler(errorHandler);
   securityHeaders(app);
   await app.register(cookie);
-  await app.register(rateLimit, { global: false });
+  await app.register(rateLimit, { global: false, keyGenerator: (req) => sender(req.ip) });
   // Public: the sign-in page shows the product name before anyone is signed in.
   app.get('/api/brand', async () => ({ name: config.brand.name, ...brandingAssets(), scheme: currentScheme() }));
   // Liveness for Docker/monitoring: the process runs and the database answers.

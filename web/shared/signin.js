@@ -51,17 +51,25 @@ export async function prepareSignIn(form, { onSignedIn } = {}) {
   if (options.oidc.enabled && !form.querySelector('.sso-btn')) {
     const anchor = form.querySelector('label');
     anchor.insertAdjacentHTML('beforebegin', `
-      <a class="btn sso-btn wide${options.password ? '' : ' primary'}" href="${esc(options.oidc.startUrl ?? '/api/auth/oidc/start')}">
+      <a class="btn sso-btn wide primary" href="${esc(options.oidc.startUrl ?? '/api/auth/oidc/start')}">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4.5h4.5v15H14"/><path d="M10 8l4 4-4 4M14 12H4.5"/></svg>
         <span>${esc(options.oidc.label)}</span>
       </a>
-      ${options.password ? '<div class="or-divider" role="separator"><span>or with your password</span></div>' : ''}`);
+      ${options.password ? '<button type="button" class="btn ghost wide password-btn">Sign in with a password</button>' : ''}`);
   } else if (options.password && form.querySelector('.passkey-btn') && !form.querySelector('.or-divider')) {
     form.querySelector('label').insertAdjacentHTML('beforebegin',
       '<div class="or-divider" role="separator"><span>or with your password</span></div>');
   }
-  if (!options.password) {
-    form.querySelectorAll('label, button[type=submit]').forEach((el) => { el.hidden = true; });
+  // With single sign-on, a password is for the few: its fields wait for a click.
+  const passwordBtn = form.querySelector('.password-btn');
+  const fields = form.querySelectorAll('label, button[type=submit]');
+  if (!options.password || passwordBtn) fields.forEach((el) => { el.hidden = true; });
+  if (passwordBtn) {
+    passwordBtn.onclick = () => {
+      passwordBtn.remove();
+      fields.forEach((el) => { el.hidden = false; });
+      form.querySelector('[name=email]').focus();
+    };
   }
 }
 

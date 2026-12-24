@@ -115,8 +115,9 @@ async function authPlugin(app, { scope }) {
     const user = findByEmail.get(email.trim());
     const ok = await bcrypt.compare(password, user?.password_hash ?? DUMMY_HASH);
 
-    // Non-admins get the same answer as a wrong password on the admin port.
-    if (!user || !ok || user.deleting || (adminOnly && !user.is_admin)) {
+    // Non-admins get the same answer as a wrong password on the admin port. So do admins on
+    // the customer port: it is public, and nobody should guess their password there.
+    if (!user || !ok || user.deleting || adminOnly !== !!user.is_admin) {
       audit(req, null, adminOnly ? 'admin_login_failed' : 'login_failed', { email });
       return reply.code(401).send({ error: 'Email or password is incorrect' });
     }

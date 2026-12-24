@@ -2187,6 +2187,7 @@ async function showInvitation(token) {
     try {
       const r = await api('/api/invite/accept', { method: 'POST', body: { token, password: form.password.value } });
       showLogin();
+      $('.password-btn')?.click();
       $('#login-form [name=email]').value = r.email;
       $('#login-form [name=password]').focus();
       $('#login-error').textContent = '';
