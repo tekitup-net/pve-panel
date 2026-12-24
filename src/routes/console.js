@@ -33,7 +33,7 @@ export default async function consoleRoutes(app) {
 
     // A VM whose screen is a serial port sends text: a real terminal instead of a picture.
     const { vga } = await pve.get(`${guestPath(guest)}/config`);
-    const terminal = /^(type=)?serial\d/.test(vga ?? '');
+    const terminal = /(^|,)(type=)?serial\d/.test(vga ?? '');
     const vnc = terminal
       ? await pve.post(`${guestPath(guest)}/termproxy`)
       : await pve.post(`${guestPath(guest)}/vncproxy`, { websocket: 1 });
