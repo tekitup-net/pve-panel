@@ -3,6 +3,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { startStack, waitFor } from '../support/stack.mjs';
 
 let stack;
@@ -119,4 +120,32 @@ test('the size of the server of a customer: saved, checked, and removed', async 
   assert.deepEqual(await read(), { cores: 4, memoryGb: 8, diskGb: 64 }, 'another setting leaves it');
   assert.equal(await set(null), 200);
   assert.equal(await read(), null);
+});
+
+test('the number of servers of a customer: one more is offered only after the first one', async () => {
+  const c = await stack.customerWith('two@example.com');
+  const db = new DatabaseSync(path.join(stack.dir, 'panel.db'));
+  const os = (value) => (value === undefined ? db.prepare('SELECT os FROM users WHERE id = ?').get(c.userId).os
+    : db.prepare('UPDATE users SET os = ? WHERE id = ?').run(value, c.userId));
+  const count = async (vmCount) => (await admin.patch(`/api/admin/users/${c.userId}`, { vmCount })).status;
+  const choice = async () => { const a = (await c.get('/api/account')).json; return [!!a.systems, a.system]; };
+  try {
+    os('debian-13');
+    assert.equal(await count(2), 200);
+    assert.deepEqual([os(), await choice()], ['debian-13', [false, 'Debian 13']], 'the first one is still on its way');
+    await admin.put('/api/admin/vms/101', { userId: c.userId });
+    await count(3);
+    assert.equal(os(), null, 'the last choice is not used again');
+    os('');
+    assert.deepEqual(await choice(), [true, null]);
+    await count(3);
+    assert.equal(os(), '', 'saving the same number changes nothing');
+    await count(1);
+    assert.deepEqual(await choice(), [false, null], 'enough servers: nothing to choose');
+    assert.equal((await c.get('/api/vms')).json.length, 1);
+    for (const wrong of [0, 6, 1.5]) assert.equal(await count(wrong), 400);
+  } finally {
+    db.close();
+    await admin.put('/api/admin/vms/101', { userId: null });
+  }
 });

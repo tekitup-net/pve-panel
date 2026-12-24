@@ -69,13 +69,16 @@
   <dialog id="limits">
     <form method="dialog" id="limits-form" class="limits-form">
       <h2 id="limits-title" class="h2"></h2>
-      <h3 class="small-head">Size of their server</h3>
+      <h3 class="small-head">Servers we make for them</h3>
+      <label>Number of servers <input name="vmCount" type="number" min="1" max="5" required>
+        <span class="hint">They choose the system of each one in the panel. A smaller number deletes nothing.</span></label>
+      <h3 class="small-head">Size of their next server</h3>
       <div class="grid-3">
         <label>CPU cores <input name="vmCores" type="number" min="1" max="16" placeholder="2"></label>
         <label>Memory (GB) <input name="vmMemoryGb" type="number" min="2" max="64" placeholder="4"></label>
         <label>Disk (GB) <input name="vmDiskGb" type="number" min="20" max="500" placeholder="32"></label>
       </div>
-      <p class="muted small">Used when their server is created or reinstalled. A server that already runs keeps its size until then. All empty: 2 cores, 4 GB, 32 GB, and a reinstall keeps the size the server has.</p>
+      <p class="muted small">Empty: 2 cores, 4 GB, 32 GB. The servers they already have keep their size, also after a reinstall. To change one: Proxmox, Hardware.</p>
       <h3 class="small-head">Self-service</h3>
       <label class="check">
         <input type="checkbox" name="canCreate">

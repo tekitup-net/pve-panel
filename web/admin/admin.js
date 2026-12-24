@@ -56,7 +56,8 @@ const ACTION_LABELS = {
   admin_expiry_run: 'Ran expiry check',
   admin_backup_settings: 'Changed backup settings',
   admin_backup_limit: 'Changed backup limit',
-  admin_vm_size: 'Changed server size for the next system',
+  admin_vm_size: 'Changed size of the next server',
+  admin_vm_count: 'Changed number of servers',
   backup_create: 'Started a backup',
   backup_created: 'Backup made',
   backup_failed: 'Backup failed',
@@ -439,7 +440,8 @@ export function createAdmin({ root, api, toast, fail, confirmAction, promptText,
                   : u.totpRequired ? '<span class="pill pill-busy" title="Set up at the next sign-in">Required</span>'
                   : '<span class="pill">Off</span>'}</td>
                 <td>${u.servers ? `<button class="linklike" data-show-servers="${esc(u.email)}">${u.servers}</button>` : '0'}${
-                  u.vmSize ? ` <span class="muted small">(${u.vmSize.cores} cores, ${u.vmSize.memoryGb} GB, ${u.vmSize.diskGb} GB disk)</span>` : ''}</td>
+                  u.vmCount > 1 ? ` <span class="muted small">of ${u.vmCount}</span>` : ''}${
+                  u.vmSize ? ` <span class="muted small">(next: ${u.vmSize.cores} cores, ${u.vmSize.memoryGb} GB, ${u.vmSize.diskGb} GB disk)</span>` : ''}</td>
                 <td>${u.canCreate
                   ? `Yes <span class="muted small">(up to ${u.maxServers} servers, ${u.maxCores} cores, ${gb(u.maxMemoryMb)}, ${u.maxDiskGb} GB disk)</span>`
                   : '<span class="muted">No</span>'}</td>
@@ -645,6 +647,7 @@ export function createAdmin({ root, api, toast, fail, confirmAction, promptText,
     form.maxMemoryGb.value = fresh ? 8 : +(user.maxMemoryMb / 1024).toFixed(1);
     form.maxDiskGb.value = fresh ? 100 : user.maxDiskGb;
     form.maxBackups.value = user.maxBackups ?? '';
+    form.vmCount.value = user.vmCount;
     form.vmCores.value = user.vmSize?.cores ?? '';
     form.vmMemoryGb.value = user.vmSize?.memoryGb ?? '';
     form.vmDiskGb.value = user.vmSize?.diskGb ?? '';
@@ -671,6 +674,7 @@ export function createAdmin({ root, api, toast, fail, confirmAction, promptText,
               ...(form.expiryMode.value === 'after_creation' ? { expiryDays: Number(form.expiryDays.value) } : {}),
               ...(form.expiryMode.value === 'fixed_date' ? { expiryDate: form.expiryDate.value } : {}),
               expirySelfExtend: form.expirySelfExtend.checked,
+              vmCount: Number(form.vmCount.value),
               vmSize: form.vmCores.value || form.vmMemoryGb.value || form.vmDiskGb.value
                 ? { cores: Number(form.vmCores.value || 2), memoryGb: Number(form.vmMemoryGb.value || 4), diskGb: Number(form.vmDiskGb.value || 32) }
                 : null,

@@ -37,7 +37,8 @@ const findTask = db.prepare('SELECT * FROM tasks WHERE upid = ? AND user_id = ?'
 
 // TekitUp: the student chooses, vm-creator makes the server. The same names are in its provision.py.
 const SYSTEMS = { 'ubuntu-26.04': 'Ubuntu 26.04 LTS', 'debian-13': 'Debian 13', 'almalinux-10': 'AlmaLinux 10' };
-const systemOf = db.prepare('SELECT os, ssh_keys FROM users WHERE id = ?');
+const systemOf = db.prepare(`SELECT os, ssh_keys, (SELECT COUNT(*) FROM vms WHERE user_id = users.id) < vm_count AS room
+  FROM users WHERE id = ?`);
 const saveKeys = db.prepare('UPDATE users SET ssh_keys = ? WHERE id = ?');
 const chooseSystem = db.prepare("UPDATE users SET os = ? WHERE id = ? AND os = ''");
 const askReinstall = db.prepare('UPDATE vms SET reinstall = ? WHERE vmid = ? AND reinstall IS NULL');
@@ -255,8 +256,8 @@ export default async function vmRoutes(app) {
     // Version number only; commit, build date and update status stay admin-only.
     const panelVersion = config.showVersionToCustomers ? versionInfo.version : null;
     const backups = backupsAvailableFor(a.id);
-    const { os, ssh_keys: sshKeys } = systemOf.get(a.id);
-    const choice = { systems: os === '' ? SYSTEMS : null, system: SYSTEMS[os] ?? null, sshKeys: sshKeys ?? '' };
+    const { os, ssh_keys: sshKeys, room } = systemOf.get(a.id);
+    const choice = { systems: room && os === '' ? SYSTEMS : null, system: (room && SYSTEMS[os]) || null, sshKeys: sshKeys ?? '' };
     if (!a.can_create) return { canCreate: false, network, vpn, tailscale, panelVersion, backups, ...choice };
     return {
       canCreate: true,

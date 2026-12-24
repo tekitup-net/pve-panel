@@ -147,6 +147,8 @@ addColumn('vms', 'reinstall', 'TEXT');
 addColumn('users', 'ssh_keys', 'TEXT');
 // TekitUp: "cores MB GB" of the server of this person, NULL for the usual size
 addColumn('users', 'vm_size', 'TEXT');
+// TekitUp: how many servers this person may have
+addColumn('users', 'vm_count', 'INTEGER NOT NULL DEFAULT 1');
 addColumn('users', 'deletion_error', 'TEXT');
 
 // Proxmox OS type of each server (e.g. "win11", "l26"), remembered so lists and

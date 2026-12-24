@@ -220,12 +220,32 @@ function renderHome() {
   const n = state.vms.length;
   const own = state.vms.some((v) => !v.sharedBy);
   const lede = n && (own || !state.account.systems)
-    ? `${n} server${n === 1 ? '' : 's'}, ${running} running.`
+    ? `${n} server${n === 1 ? '' : 's'}, ${running} running.${
+      state.account.systems ? ' You can have one more: choose its system below.'
+      : own && state.account.system ? ` One more with ${state.account.system} is being created.` : ''}`
     : state.account.canCreate
       ? 'You have no servers yet. Create your first one; it is ready to use in a few minutes.'
       : state.account.systems ? 'Your server is waiting for you. Choose its system.'
       : state.account.system ? `Your server with ${state.account.system} is being created. It appears here in a few minutes.`
       : 'You have no servers yet. When your provider adds one to your account, it appears here.';
+
+  const typed = $('#choose-system'); // a redraw keeps what is in the form
+  const chosen = typed?.system.value;
+  const choose = state.account.systems ? `
+        <form class="create-form" id="choose-system">
+          <fieldset>
+            <legend>System</legend>
+            <div class="choices">${Object.entries(state.account.systems).map(([id, name], i) => `
+              <label class="choice">
+                <input type="radio" name="system" value="${esc(id)}" ${(chosen ? id === chosen : !i) ? 'checked' : ''}>
+                <span><strong>${esc(name)}</strong></span>
+              </label>`).join('')}
+            </div>
+            <p class="muted">Changing it later erases the server. Not sure? Keep Ubuntu.</p>
+            ${sshKeysField(typed?.sshKeys.value)}
+            <div><button class="btn primary">Create my server</button></div>
+          </fieldset>
+        </form>` : '';
 
   $('#detail').innerHTML = `
     <div class="page">
@@ -236,26 +256,13 @@ function renderHome() {
         </div>
         ${state.account.canCreate ? `<button class="btn primary" data-open-create>${icon('plus')}<span>New server</span></button>` : ''}
       </header>
-      ${!own && state.account.systems ? `
-        <form class="create-form" id="choose-system">
-          <fieldset>
-            <legend>System</legend>
-            <div class="choices">${Object.entries(state.account.systems).map(([id, name], i) => `
-              <label class="choice">
-                <input type="radio" name="system" value="${esc(id)}" ${i ? '' : 'checked'}>
-                <span><strong>${esc(name)}</strong></span>
-              </label>`).join('')}
-            </div>
-            <p class="muted">Changing it later erases the server. Not sure? Keep Ubuntu.</p>
-            ${sshKeysField()}
-            <div><button class="btn primary">Create my server</button></div>
-          </fieldset>
-        </form>` : ''}
+      ${own ? '' : choose}
       ${n ? `
         <section class="server-list">
           <h2 class="h2">${icon('server', { size: 18, cls: 'head-icon' })}Servers</h2>
           <ul class="rows">${state.vms.map(serverRow).join('')}</ul>
         </section>` : ''}
+      ${own ? choose : ''}
     </div>`;
 
   const animate = !state.mapAnimated;
@@ -264,9 +271,9 @@ function renderHome() {
 }
 
 /** For a new system only: cloud-init reads the keys at the first start. */
-const sshKeysField = () => `
+const sshKeysField = (keys = state.account.sshKeys) => `
   <label>SSH public keys
-    <textarea name="sshKeys" rows="3" maxlength="8000" spellcheck="false" placeholder="ssh-ed25519 AAAA… you@laptop">${esc(state.account.sshKeys)}</textarea>
+    <textarea name="sshKeys" rows="3" maxlength="8000" spellcheck="false" placeholder="ssh-ed25519 AAAA… you@laptop">${esc(keys)}</textarea>
     <span class="hint">Optional, one per line. To connect with <span class="mono">ssh student@</span> and the address of the server.
       No key yet? Run <span class="mono">ssh-keygen</span> on your computer, and paste the file that ends with <span class="mono">.pub</span>.
       Kept here for your next reinstall.</span>
@@ -2104,13 +2111,14 @@ async function startApp(me) {
 
     const before = new Map(state.vms.map((v) => [v.vmid, `${v.state}/${v.status}/${v.progress}`]));
     await loadList().catch(() => {});
-    const offer = !!state.account.systems;
-    if (pending || state.vms.every((v) => v.sharedBy)) state.account = await api('/api/account').catch(() => state.account);
+    const offer = () => `${!!state.account.systems}/${state.account.system}`;
+    const offered = offer();
+    state.account = await api('/api/account').catch(() => state.account);
 
     if (state.view === 'overview') {
       // Redraw only when something visible changed (keeps keyboard focus otherwise).
       const after = state.vms.map((v) => `${v.vmid}/${v.state}/${v.status}/${v.progress}`).join();
-      if (after !== [...before].map(([id, v]) => `${id}/${v}`).join() || offer !== !!state.account.systems) renderHome();
+      if (after !== [...before].map(([id, v]) => `${id}/${v}`).join() || offered !== offer()) renderHome();
       return;
     }
     if (state.view !== 'server' || !state.selected) return;
