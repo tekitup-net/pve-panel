@@ -1,3 +1,4 @@
+import '/shared/icons.js'; // the theme
 const vmid = Number(new URLSearchParams(location.search).get('vmid'));
 const title = document.getElementById('console-title');
 const led = document.getElementById('console-led');

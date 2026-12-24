@@ -359,6 +359,12 @@ img.brand-logo { width: auto; max-width: 180px; object-fit: contain; }
 .section-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 28px 0 12px; }
 .section-head h2 { font-size: 18px; font-weight: 700; margin: 0; }
 
+/* TekitUp: links to our network tools, and the choice of the theme */
+.side-links { flex-basis: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; padding: 0 6px 10px; font-size: 13px; }
+.side-links a { color: var(--side-muted); text-decoration: none; }
+.side-links a:hover { color: var(--ink); text-decoration: underline; }
+.side-foot #theme { flex-basis: 100%; text-align: left; padding-left: 6px; }
+
 /* =========================================================================
    Overview: the network map
    ========================================================================= */

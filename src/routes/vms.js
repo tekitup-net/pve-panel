@@ -102,9 +102,17 @@ const saveOstype = db.prepare('UPDATE vms SET ostype = ? WHERE vmid = ?');
 function familyOf(ostype) {
   if (!ostype) return null;
   if (/^w/.test(ostype)) return 'windows';
-  if (/^l2/.test(ostype)) return 'linux';
+  if (/^l2/.test(ostype) || DISTRO.test(ostype)) return 'linux';
   return null;
 }
+
+/**
+ * TekitUp: 'ubuntu' | 'debian' | 'almalinux' | null, kept in the column ostype. provision-fr-mlh1
+ * writes the system in the notes of the VM. The older VMs say nothing: they are all Ubuntu.
+ */
+const DISTRO = /^(ubuntu|debian|almalinux)$/;
+const systemType = (cfg) => (/^w/.test(cfg.ostype ?? '') ? cfg.ostype
+  : /^System: (ubuntu|debian|almalinux)-/m.exec(cfg.description ?? '')?.[1] ?? 'ubuntu');
 
 function osOf(row, ostype) {
   const known = familyOf(ostype ?? row.ostype);
@@ -125,6 +133,7 @@ function badSshKeys(keys) {
 function summarize(row, guest) {
   return {
     os: osOf(row, guest?.ostype),
+    distro: DISTRO.test(row.ostype) ? row.ostype : null,
     vmid: row.vmid,
     type: row.type,
     state: row.reinstall ? 'creating' : row.state,
@@ -172,10 +181,10 @@ export default async function vmRoutes(app) {
     const rows = listForUser.all(req.account.id);
     const guests = await clusterGuests();
     // First time a server shows up: read its OS type once (e.g. assigned Windows VMs).
-    const unknown = rows.filter((r) => !r.ostype && r.state === 'ready' && guests.has(r.vmid));
+    const unknown = rows.filter((r) => (!r.ostype || (r.type !== 'lxc' && /^(l2|other)/.test(r.ostype))) && r.state === 'ready' && guests.has(r.vmid));
     await Promise.allSettled(unknown.map(async (r) => {
       const cfg = await pve.get(`${guestPath(guests.get(r.vmid))}/config`);
-      r.ostype = cfg.ostype ?? (r.type === 'lxc' ? 'l26' : 'other');
+      r.ostype = r.type === 'lxc' ? cfg.ostype ?? 'l26' : systemType(cfg);
       saveOstype.run(r.ostype, r.vmid);
     }));
     return rows.map((row) => summarize(row, guests.get(row.vmid)));
@@ -474,7 +483,9 @@ export default async function vmRoutes(app) {
       pve.get(`${path}/status/current`),
       pve.get(`${path}/config`),
     ]);
-    if (cfg.ostype && cfg.ostype !== row.ostype) saveOstype.run(cfg.ostype, row.vmid);
+    const ostype = guest.type === 'lxc' ? cfg.ostype : systemType(cfg);
+    if (ostype && ostype !== row.ostype) saveOstype.run(ostype, row.vmid);
+    row.ostype = ostype ?? row.ostype;
 
     const ips = status.status !== 'running' ? null
       : guest.type === 'lxc' ? await containerIps(path)
@@ -496,7 +507,7 @@ export default async function vmRoutes(app) {
     return {
       ...summarize(row, { ...guest, ...status, maxcpu: status.cpus ?? guest.maxcpu }),
       os: cfg.ostype ?? null,          // raw Proxmox ostype, e.g. "win11", "l26"
-      osFamily: osOf(row, cfg.ostype),  // 'windows' | 'linux' | null
+      osFamily: osOf(row, ostype),  // 'windows' | 'linux' | null
       // for the reinstall form: current image and disk size
       templateId: row.spec ? JSON.parse(row.spec).template ?? null : null,
       diskGb: (() => { const k = bootDiskKey(cfg); return k ? Math.ceil(diskSizeGb(cfg[k])) : null; })(),

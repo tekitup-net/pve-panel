@@ -2,7 +2,7 @@ import {
   $, esc, api, toast, fail, confirmAction, promptText, generatePassword,
   bytes, pct, duration, SignedOut, setUnauthorizedHandler,
 } from '/shared/ui.js';
-import { icon, osIcon, brandMark, applyBrand } from '/shared/icons.js';
+import { icon, osIcon, brandMark, applyBrand, applyTheme, isDark } from '/shared/icons.js';
 import { netMap } from '/netmap.js';
 import { signInSecondStep, renderSecurity } from '/shared/twofa.js';
 import { prepareSignIn, resumeSso } from '/shared/signin.js';
@@ -99,6 +99,11 @@ $('#login-form').addEventListener('submit', async (e) => {
   }
 });
 
+const themeButton = $('#theme');
+const nameTheme = () => { themeButton.textContent = isDark() ? 'Switch to light theme' : 'Switch to dark theme'; };
+themeButton.addEventListener('click', () => { applyTheme(isDark() ? 'light' : 'dark'); nameTheme(); });
+nameTheme();
+
 $('#logout').addEventListener('click', async () => {
   await api('/api/auth/logout', { method: 'POST' }).catch(() => {});
   state.selected = null;
@@ -138,7 +143,7 @@ function renderList() {
   $('#vm-list').innerHTML = state.vms.length ? state.vms.map((vm) => `
       <li>
         <button class="unit" data-vmid="${vm.vmid}" aria-current="${state.view === 'server' && vm.vmid === state.selected}">
-          <span class="unit-glyph status-${statusOf(vm)}">${osIcon(vm.os, 18)}<i class="led"></i></span>
+          <span class="unit-glyph status-${statusOf(vm)}">${osIcon(vm.distro ?? vm.os, 18)}<i class="led"></i></span>
           <span class="unit-text">
             <span class="unit-name">${esc(vm.name)}</span>
             <span class="unit-meta">${esc(statusWord(vm))}</span>
@@ -188,7 +193,7 @@ function serverRow(vm) {
   const memShare = vm.maxmem ? vm.mem / vm.maxmem : 0;
   const ready = vm.state === 'ready' && vm.status === 'running';
   const facts = [
-    vm.os === 'windows' ? 'Windows' : vm.os === 'linux' ? 'Linux' : null,
+    OS_NAMES[vm.distro] ?? (vm.os === 'windows' ? 'Windows' : vm.os === 'linux' ? 'Linux' : null),
     vm.cores ? `${vm.cores} ${vm.cores === 1 ? 'core' : 'cores'}` : null,
     vm.maxmem ? `${bytes(vm.maxmem)} memory` : null,
     vm.maxdisk ? `${bytes(vm.maxdisk)} disk` : null,
@@ -196,7 +201,7 @@ function serverRow(vm) {
   return `
     <li>
       <button class="server-row" data-vmid="${vm.vmid}">
-        <span class="os-tile os-${vm.os ?? 'other'}">${osIcon(vm.os, 22)}</span>
+        <span class="os-tile os-${vm.os ?? 'other'}">${osIcon(vm.distro ?? vm.os, 22)}</span>
         <span class="row-main">
           <span class="row-name">${esc(vm.name)}</span>
           <span class="row-facts">${esc(facts || (vm.type === 'lxc' ? 'Container' : 'Virtual machine'))} ${expiryBadge(vm.expiry)}</span>
@@ -243,12 +248,7 @@ function renderHome() {
             <p class="muted">Changing it later erases the server. Not sure? Keep Ubuntu.</p>
             <div><button class="btn primary">Create my server</button></div>
           </fieldset>
-        </form>` : `
-      <section class="map-card" aria-label="Network map">
-        <div id="netmap-holder"></div>
-        ${state.account.network ? `<p class="map-note">Servers in your private network reach the internet and each other.
-          Other customers and internal networks are blocked.</p>` : ''}
-      </section>`}
+        </form>` : ''}
       ${n ? `
         <section class="server-list">
           <h2 class="h2">${icon('server', { size: 18, cls: 'head-icon' })}Servers</h2>
@@ -345,7 +345,7 @@ function renderPending(vm) {
     <div class="page">
       ${crumbs()}
       <header class="server-head">
-        <span class="os-tile os-${vm.os ?? 'other'} big">${osIcon(vm.os, 28)}</span>
+        <span class="os-tile os-${vm.os ?? 'other'} big">${osIcon(vm.distro ?? vm.os, 28)}</span>
         <div class="server-title">
           <h1>${esc(vm.name)}</h1>
           <p class="state-line"><span class="pill pill-${st}">${esc(STATE_TEXT[vm.state])}</span></p>
@@ -362,7 +362,7 @@ function renderDetail() {
   const st = busy ? 'busy' : running ? 'running' : 'stopped';
   const statusText = busy ? 'Working…' : running ? `Running for ${duration(vm.uptime)}` : 'Stopped';
   const facts = [
-    OS_NAMES[vm.os] ?? null,
+    OS_NAMES[vm.distro ?? vm.os] ?? null,
     vm.cores ? `${vm.cores} ${vm.cores === 1 ? 'core' : 'cores'}` : null,
     vm.memoryMb ? `${bytes(vm.memoryMb * 1024 * 1024)} memory` : null,
   ].filter(Boolean).join(', ');
@@ -375,7 +375,7 @@ function renderDetail() {
     <div class="page">
       ${crumbs()}
       <header class="server-head">
-        <span class="os-tile os-${vm.osFamily ?? 'other'} big">${osIcon(vm.osFamily, 28)}</span>
+        <span class="os-tile os-${vm.osFamily ?? 'other'} big">${osIcon(vm.distro ?? vm.osFamily, 28)}</span>
         <div class="server-title">
           <h1>${esc(vm.name)}</h1>
           <p class="state-line"><span class="pill pill-${st}">${statusText}</span><span class="muted">${esc(facts)}</span></p>
@@ -418,7 +418,7 @@ function renderOverview(body) {
   body.innerHTML = `
     <dl class="specs">
       <div><dt>${specIcon('hash')}Server ID</dt><dd class="mono">${vm.vmid}</dd></div>
-      <div><dt>${specIcon(vm.os === 'windows' ? 'windows' : 'linux')}Operating system</dt><dd>${esc(OS_NAMES[vm.os] ?? vm.os ?? '–')}${vm.type === 'lxc' ? ' <span class="muted">(container)</span>' : ''}</dd></div>
+      <div><dt>${specIcon(vm.os === 'windows' ? 'windows' : 'linux')}Operating system</dt><dd>${esc(OS_NAMES[vm.distro ?? vm.os] ?? vm.os ?? '–')}${vm.type === 'lxc' ? ' <span class="muted">(container)</span>' : ''}</dd></div>
       <div><dt>${specIcon('cpu')}CPU cores</dt><dd>${vm.cores ?? '–'}</dd></div>
       <div><dt>${specIcon('memory')}Memory</dt><dd>${vm.memoryMb ? bytes(vm.memoryMb * 1024 * 1024) : bytes(vm.maxmem)}</dd></div>
       <div><dt>${specIcon('disk')}Disk</dt><dd>${bytes(vm.maxdisk)}</dd></div>

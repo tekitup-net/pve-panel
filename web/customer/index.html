@@ -29,7 +29,6 @@
         <circle class="lg-node" cx="70" cy="230" r="16"/>
         <rect class="lg-vpn" x="176" y="14" width="68" height="30" rx="15"/>
       </svg>
-      <p class="login-claim">Your servers in <mark>your own private network</mark>, reachable from anywhere through your VPN.</p>
     </section>
     <section class="login-panel">
       <form id="login-form" class="login-box" novalidate>
@@ -64,11 +63,18 @@
           <ul id="vm-list" class="units"></ul>
         </div>
         <div class="side-foot">
+          <nav class="side-links" aria-label="Network tools">
+            <a href="https://status.tekitup.net" target="_blank" rel="noopener">Status</a>
+            <a href="https://weathermap.tekitup.net" target="_blank" rel="noopener">Weathermap</a>
+            <a href="https://smokeping.tekitup.net" target="_blank" rel="noopener">Smokeping</a>
+            <a href="https://lg.tekitup.net" target="_blank" rel="noopener">Looking glass</a>
+          </nav>
           <button id="nav-account" class="account-btn" title="Account and security">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 19.5c1-3.3 3.8-5 7-5s6 1.7 7 5"/></svg>
             <span id="account-email" class="account"></span>
           </button>
           <button id="logout" class="link-btn">Sign out</button>
+          <button id="theme" class="link-btn"></button>
           <span id="panel-version" class="panel-version" hidden></span>
         </div>
       </div>
