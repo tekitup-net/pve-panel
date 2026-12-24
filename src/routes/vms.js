@@ -47,6 +47,9 @@ function fixedIps({ ipconfig0, tags }) {
   return ips.some(Boolean) ? ips.filter(Boolean) : null;
 }
 
+/** TekitUp: a VM made by hand has the tag "cust". provision-fr-mlh1 doesn't know it and can't make it again. */
+const isCustom = ({ tags }) => /(?:^|[;, ])cust(?=[;, ]|$)/.test(tags ?? '');
+
 const POWER_ACTIONS = {
   qemu: ['start', 'shutdown', 'reboot', 'stop'],
   lxc: ['start', 'shutdown', 'reboot', 'stop'],
@@ -229,7 +232,10 @@ export default async function vmRoutes(app) {
   app.post('/api/vms/:vmid/system', {
     schema: { body: SYSTEM_BODY },
   }, async (req, reply) => {
-    const { row } = await ownedGuest(req);
+    const { row, path } = await ownedGuest(req);
+    if (isCustom(await pve.get(`${path}/config`))) {
+      return reply.code(409).send({ error: 'This server was made for you by hand. Ask us to reinstall it.' });
+    }
     askReinstall.run(req.body.system, row.vmid);
     audit(req, row.vmid, 'reinstall_asked', { system: req.body.system });
     return reply.code(202).send({ started: true });
@@ -516,7 +522,7 @@ export default async function vmRoutes(app) {
       cores: status.status === 'running' && status.cpus ? status.cpus : (Number(cfg.cores) || 1) * (Number(cfg.sockets) || 1),
       ipconfig: cfg.ipconfig0 ?? cfg.net0 ?? null,
       ips: fixedIps(cfg) ?? ips,
-      systems: SYSTEMS,
+      systems: isCustom(cfg) ? null : SYSTEMS,
       pendingSize,
       resizable: !!row.created_by_customer,
       netin: status.netin ?? 0,
