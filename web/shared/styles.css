@@ -1177,4 +1177,7 @@ dialog::backdrop { background: color-mix(in srgb, #0b151b 42%, transparent); bac
 .file-list a.btn, .backup-list a.btn { text-decoration: none; }
 .choice-tag { font-weight: 600; margin-left: 4px; vertical-align: 1px; }
 
+.share-form { max-width: 520px; margin: 16px 0; }
+.members { list-style: none; max-width: 520px; margin: 16px 0; padding: 0; }
+.members li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
 .console-frame { display: block; width: 100%; aspect-ratio: 1080 / 735; min-height: 340px; max-height: max(340px, calc(100vh - 320px)); border: 1px solid var(--line); border-radius: 8px; }

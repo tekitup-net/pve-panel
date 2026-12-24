@@ -21,7 +21,7 @@ async function connect() {
 
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';
   const url = `${proto}://${location.host}/api/console/${data.session}`;
-  if (data.terminal) return openTerminal(url, data.name || `Server ${vmid}`);
+  if (data.terminal) return openTerminal(url, data.name || `Server ${vmid}`, data.ssh);
   const { default: RFB } = await import('/novnc/core/rfb.js');
   rfb = new RFB(document.getElementById('screen'), url, {
     credentials: { password: data.password },
@@ -44,8 +44,26 @@ async function connect() {
   rfb.addEventListener('credentialsrequired', () => rfb.sendCredentials({ password: data.password }));
 }
 
+// The same as /etc/motd in student-vendor.yaml of tiu-nix-config, which only an SSH session shows:
+// the console opens its own when the server starts, long before somebody looks at it.
+const welcome = (ssh) => `
+TekitUp - your educational sandbox
+
+To connect with SSH, give your key in the panel when you choose the system,
+or add it here. If it is on GitHub (change NAME):
+  install -d -m 700 ~/.ssh
+  curl -fsS https://github.com/NAME.keys >> ~/.ssh/authorized_keys
+  chmod 600 ~/.ssh/authorized_keys
+Then, from your computer: ssh ${ssh}
+
+Every port is open from the Internet, over IPv6. Security is up to you.
+No production, no sensitive data. Network traffic is filtered and analyzed.
+Abuse suspends the account.
+
+`.replaceAll('\n', '\r\n');
+
 // The text console of Proxmox: "0:<bytes>:<text>" types, "1:<columns>:<rows>:" sizes, "2" keeps it open.
-async function openTerminal(url, name) {
+async function openTerminal(url, name, ssh) {
   const { Terminal } = await import('/xterm/xterm.mjs');
   const screen = document.getElementById('screen');
   const font = '"JetBrains Mono Variable", monospace';
@@ -80,6 +98,7 @@ async function openTerminal(url, name) {
   // The VM shows nothing until a key is pressed. Ctrl+L draws the prompt again and runs nothing.
   // A login prompt only repeats it: then erase it, and Enter asks for the name again.
   let step = 'login';
+  let redrawn = '';
   let heard = '';
   const text = new TextDecoder();
   socket.addEventListener('message', ({ data }) => {
@@ -100,12 +119,21 @@ async function openTerminal(url, name) {
       step = 'redraw';
       type('\x0c');
     } else if (step === 'redraw' && said) {
-      step = 'open';
-      if (said === '\x0c') type('\x7f\r');
-      if (said === '^L') type('\x7f');
+      if (!redrawn) setTimeout(greet, 200);
+      redrawn += said;
+      return;
     }
     term.write(bytes);
   });
+  // A screen cleared for one line is the prompt of a shell: the message goes above it. Not in a program such as vim.
+  function greet() {
+    step = 'open';
+    if (redrawn === '\x0c') type('\x7f\r');
+    if (redrawn === '^L') type('\x7f');
+    const [, clear, prompt] = /^((?:\x1b\[[0-3]?[HJ])+)([^\n]*)$/.exec(redrawn) ?? [];
+    const shell = ssh && clear && prompt && !/\x1b\[\d*;?\d*H/.test(prompt);
+    term.write(shell ? clear + welcome(ssh) + prompt : redrawn);
+  }
   socket.addEventListener('close', ({ code }) => {
     setState(code === 4002 ? 'Opened in another window' : 'Disconnected');
     reconnect.hidden = false;

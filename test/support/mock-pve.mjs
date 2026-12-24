@@ -356,6 +356,7 @@ export async function startMockPve({ port = 0 } = {}) {
       if (rest === '/firewall/options' && req.method === 'PUT') vm.fwOptions = { ...(vm.fwOptions ?? {}), ...b };
       if (rest === '/firewall/options' && req.method === 'GET') return send(res, vm.fwOptions ?? {});
       if (req.method !== 'GET') log('FW', vmid, req.method, rest, JSON.stringify(b)); return send(res, req.method==='GET' ? [] : null); }
+    if (rest === '/agent/network-get-interfaces') { if (vm.status==='running' && Date.now()-(started.get(vmid) ?? 0) > 2000) return send(res,{result:[]}); return send(res,null,500,'QEMU guest agent is not running'); }
     if (rest === '/agent/ping') { if (vm.status==='running' && Date.now()-(started.get(vmid) ?? 0) > 2000) return send(res,{}); return send(res,null,500,'QEMU guest agent is not running'); }
     if (rest === '/agent/set-user-password') { await body(req); log('AGENT set-user-password (reports OK, changes nothing)', vmid); return send(res,{}); }
     if (rest === '/agent/exec') { const b = new URLSearchParams(await new Promise(r=>{let x='';req.on('data',c=>x+=c);req.on('end',()=>r(x));})); const cmd = b.getAll('command'); const stdin = b.get('input-data');

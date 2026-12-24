@@ -17,9 +17,19 @@ import { updateInfo, startUpdates, refreshForServer } from '../winupdate.js';
 import {
   backupInfo, backupsAvailableFor, startBackup, startRestore, deleteBackup, setSchedule, listFiles, downloadFile,
 } from '../backups.js';
+import { closeConsole } from './console.js';
 
 const ownedByUser = db.prepare('SELECT * FROM vms WHERE vmid = ? AND user_id = ?');
-const listForUser = db.prepare('SELECT * FROM vms WHERE user_id = ? ORDER BY vmid');
+// TekitUp: their own servers, and the ones shared with them, which have an owner_email.
+const USABLE = `SELECT vms.*, CASE WHEN vms.user_id != me.id THEN owner.email END AS owner_email
+  FROM vms JOIN users me ON me.id = ? JOIN users owner ON owner.id = vms.user_id
+  WHERE (vms.user_id = me.id OR EXISTS (SELECT 1 FROM vm_members m WHERE m.vmid = vms.vmid AND m.email = me.email))`;
+const usableByUser = db.prepare(`${USABLE} AND vms.vmid = ?`);
+const listForUser = db.prepare(`${USABLE} ORDER BY owner_email IS NOT NULL, vms.vmid`);
+const membersOf = db.prepare('SELECT email FROM vm_members WHERE vmid = ? ORDER BY email');
+const MAX_MEMBERS = 10;
+const endSetup = db.prepare('UPDATE vms SET setup = NULL WHERE vmid = ?');
+const SETUP_SECONDS = 900; // then the server is shown as it is: its console is the only way to see what is wrong
 const insertTask = db.prepare(
   'INSERT INTO tasks (upid, user_id, vmid, node, action) VALUES (?, ?, ?, ?, ?)'
 );
@@ -63,14 +73,14 @@ function publicKeys(text) {
  * The fixed addresses of a server, IPv6 first: known without the guest agent.
  * The tag ip-191.96.88.80 gives the public IPv4 that the firewall sends to it.
  */
-function fixedIps({ ipconfig0, tags }) {
+export function fixedIps({ ipconfig0, tags }) {
   const [ip6, ip] = ['ip6', 'ip'].map((k) => new RegExp(`(?:^|,)${k}=([0-9a-f.:]+)/`, 'i').exec(ipconfig0 ?? '')?.[1]);
   const ips = [ip6, /(?:^|[;, ])ip-(\d+(?:\.\d+){3})(?=[;, ]|$)/.exec(tags ?? '')?.[1], ip];
   return ips.some(Boolean) ? ips.filter(Boolean) : null;
 }
 
 /** TekitUp: a VM made by hand has the tag "cust". provision-fr-mlh1 doesn't know it and can't make it again. */
-const isCustom = ({ tags }) => /(?:^|[;, ])cust(?=[;, ]|$)/.test(tags ?? '');
+export const isCustom = ({ tags }) => /(?:^|[;, ])cust(?=[;, ]|$)/.test(tags ?? '');
 
 const POWER_ACTIONS = {
   qemu: ['start', 'shutdown', 'reboot', 'stop'],
@@ -94,18 +104,30 @@ function notFound() {
  * probe for other people's VMIDs.
  */
 async function ownedGuest(req) {
+  return readyGuest(ownedByUser.get(vmidOf(req), req.account.id));
+}
+
+/** TekitUp: the same for what someone the server is shared with may do too: see it, its power and its console. */
+export async function usableGuest(req) {
+  return readyGuest(usableByUser.get(req.account.id, vmidOf(req)));
+}
+
+function vmidOf(req) {
   const vmid = Number(req.params.vmid);
   if (!Number.isInteger(vmid) || vmid < 100) throw notFound();
-  const row = ownedByUser.get(vmid, req.account.id);
+  return vmid;
+}
+
+async function readyGuest(row) {
   if (!row) throw notFound();
-  if (row.state !== 'ready' || row.reinstall) {
-    const err = new Error(row.state === 'creating' || row.reinstall
+  if (row.state !== 'ready' || row.reinstall || row.setup) {
+    const err = new Error(row.state === 'creating' || row.reinstall || row.setup
       ? 'This server is still being set up'
       : row.state === 'deleting' ? 'This server is being deleted' : 'This server could not be set up');
     err.statusCode = 409;
     throw err;
   }
-  const guest = await locateGuest(vmid);
+  const guest = await locateGuest(row.vmid);
   return { row, guest, path: guestPath(guest) };
 }
 
@@ -161,11 +183,12 @@ function summarize(row, guest) {
     distro: DISTRO.test(row.ostype) ? row.ostype : null,
     vmid: row.vmid,
     type: row.type,
-    state: row.reinstall ? 'creating' : row.state,
+    state: row.reinstall || row.setup ? 'creating' : row.state,
+    sharedBy: row.owner_email ?? null,
     error: row.state === 'failed' ? row.error : null,
-    progress: row.reinstall ? `Reinstalling with ${SYSTEMS[row.reinstall]}` : row.state === 'creating' ? row.progress : null,
-    deletable: !!row.created_by_customer,
-    reinstallable: !!row.created_by_customer,
+    progress: row.reinstall ? `Reinstalling with ${SYSTEMS[row.reinstall]}` : row.setup ? 'Finishing setup' : row.state === 'creating' ? row.progress : null,
+    deletable: !!row.created_by_customer && !row.owner_email,
+    reinstallable: !!row.created_by_customer && !row.owner_email,
     expiry: expiryInfo(row, expirySettings()),
     name: row.label || guest?.name || (row.spec && JSON.parse(row.spec).hostname) || `Server ${row.vmid}`,
     hostname: guest?.name ?? null,
@@ -211,6 +234,13 @@ export default async function vmRoutes(app) {
       const cfg = await pve.get(`${guestPath(guests.get(r.vmid))}/config`);
       r.ostype = r.type === 'lxc' ? cfg.ostype ?? 'l26' : systemType(cfg);
       saveOstype.run(r.ostype, r.vmid);
+    }));
+    // cloud-init starts the guest agent at the very end (student-vendor.yaml): when it answers, the server is ready.
+    await Promise.all(rows.filter((r) => r.setup && !r.reinstall).map(async (r) => {
+      const guest = guests.get(r.vmid);
+      if (Date.now() / 1000 - r.setup < SETUP_SECONDS && !(guest && await guestIps(guestPath(guest)))) return;
+      endSetup.run(r.vmid);
+      r.setup = null;
     }));
     return rows.map((row) => summarize(row, guests.get(row.vmid)));
   });
@@ -509,7 +539,7 @@ export default async function vmRoutes(app) {
 
   // Detail view
   app.get('/api/vms/:vmid', async (req) => {
-    const { row, guest, path } = await ownedGuest(req);
+    const { row, guest, path } = await usableGuest(req);
     const [status, cfg] = await Promise.all([
       pve.get(`${path}/status/current`),
       pve.get(`${path}/config`),
@@ -547,19 +577,55 @@ export default async function vmRoutes(app) {
       cores: status.status === 'running' && status.cpus ? status.cpus : (Number(cfg.cores) || 1) * (Number(cfg.sockets) || 1),
       ipconfig: cfg.ipconfig0 ?? cfg.net0 ?? null,
       ips: fixedIps(cfg) ?? ips,
-      systems: isCustom(cfg) ? null : SYSTEMS,
+      systems: isCustom(cfg) || row.owner_email ? null : SYSTEMS,
+      members: row.owner_email ? null : membersOf.all(row.vmid).map((m) => m.email),
       pendingSize,
-      resizable: !!row.created_by_customer,
+      resizable: !!row.created_by_customer && !row.owner_email,
       netin: status.netin ?? 0,
       netout: status.netout ?? 0,
     };
+  });
+
+  // TekitUp: share a server with someone else
+  app.post('/api/vms/:vmid/members', {
+    config: { rateLimit: { max: 20, timeWindow: '1 hour' } },
+    schema: {
+      body: {
+        type: 'object',
+        required: ['email'],
+        additionalProperties: false,
+        properties: { email: { type: 'string', format: 'email', maxLength: 254 } },
+      },
+    },
+  }, async (req, reply) => {
+    const row = ownedByUser.get(vmidOf(req), req.account.id);
+    if (!row) throw notFound();
+    const email = req.body.email.toLowerCase();
+    if (email === req.account.email.toLowerCase()) return reply.code(400).send({ error: 'This server is already yours' });
+    if (membersOf.all(row.vmid).length >= MAX_MEMBERS) {
+      return reply.code(409).send({ error: `A server can be shared with ${MAX_MEMBERS} people. Remove someone first.` });
+    }
+    db.prepare('INSERT OR IGNORE INTO vm_members (vmid, email) VALUES (?, ?)').run(row.vmid, email);
+    audit(req, row.vmid, 'share_add', { email });
+    return { members: membersOf.all(row.vmid).map((m) => m.email) };
+  });
+
+  // The owner removes anybody, the others only themselves.
+  app.delete('/api/vms/:vmid/members/:email', async (req) => {
+    const row = usableByUser.get(req.account.id, vmidOf(req));
+    const { email } = req.params;
+    if (!row || (row.owner_email && email.toLowerCase() !== req.account.email.toLowerCase())) throw notFound();
+    db.prepare('DELETE FROM vm_members WHERE vmid = ? AND email = ?').run(row.vmid, email);
+    closeConsole(row.vmid, email);
+    audit(req, row.vmid, 'share_remove', { email });
+    return { members: row.owner_email ? null : membersOf.all(row.vmid).map((m) => m.email) };
   });
 
   // Power actions
   app.post('/api/vms/:vmid/power/:action', {
     config: { rateLimit: { max: 20, timeWindow: '1 minute' } },
   }, async (req, reply) => {
-    const { row, guest, path } = await ownedGuest(req);
+    const { row, guest, path } = await usableGuest(req);
     const { action } = req.params;
     if (!POWER_ACTIONS[guest.type].includes(action)) {
       return reply.code(400).send({ error: `Unsupported action "${action}"` });
@@ -573,7 +639,7 @@ export default async function vmRoutes(app) {
 
   // Usage graphs
   app.get('/api/vms/:vmid/rrd', async (req, reply) => {
-    const { path } = await ownedGuest(req);
+    const { path } = await usableGuest(req);
     const timeframe = req.query.timeframe ?? 'hour';
     if (!TIMEFRAMES.includes(timeframe)) {
       return reply.code(400).send({ error: 'timeframe must be hour, day, week or month' });

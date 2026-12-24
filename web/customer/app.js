@@ -204,7 +204,7 @@ function serverRow(vm) {
         <span class="os-tile os-${vm.os ?? 'other'}">${osIcon(vm.distro ?? vm.os, 22)}</span>
         <span class="row-main">
           <span class="row-name">${esc(vm.name)}</span>
-          <span class="row-facts">${esc(facts || (vm.type === 'lxc' ? 'Container' : 'Virtual machine'))} ${expiryBadge(vm.expiry)}</span>
+          <span class="row-facts">${esc(vm.sharedBy ? `Shared by ${vm.sharedBy}` : facts || (vm.type === 'lxc' ? 'Container' : 'Virtual machine'))} ${expiryBadge(vm.expiry)}</span>
         </span>
         <span class="pill pill-${st}">${esc(statusWord(vm))}</span>
         <span class="row-load" ${ready ? '' : 'hidden'}>
@@ -218,7 +218,8 @@ function serverRow(vm) {
 function renderHome() {
   const running = state.vms.filter((v) => v.state === 'ready' && v.status === 'running').length;
   const n = state.vms.length;
-  const lede = n
+  const own = state.vms.some((v) => !v.sharedBy);
+  const lede = n && (own || !state.account.systems)
     ? `${n} server${n === 1 ? '' : 's'}, ${running} running.`
     : state.account.canCreate
       ? 'You have no servers yet. Create your first one; it is ready to use in a few minutes.'
@@ -235,7 +236,7 @@ function renderHome() {
         </div>
         ${state.account.canCreate ? `<button class="btn primary" data-open-create>${icon('plus')}<span>New server</span></button>` : ''}
       </header>
-      ${!n && state.account.systems ? `
+      ${!own && state.account.systems ? `
         <form class="create-form" id="choose-system">
           <fieldset>
             <legend>System</legend>
@@ -291,6 +292,15 @@ $('#detail').addEventListener('submit', async (e) => {
     }
     return;
   }
+  if (e.target.id === 'share-form') {
+    e.preventDefault();
+    try {
+      const body = { email: e.target.email.value.trim() };
+      state.detail.members = (await api(`/api/vms/${state.selected}/members`, { method: 'POST', body })).members;
+      renderTab();
+    } catch (ex) { fail(ex); }
+    return;
+  }
   if (e.target.id !== 'choose-system') return;
   e.preventDefault();
   const button = e.target.querySelector('button');
@@ -340,9 +350,8 @@ function renderPending(vm) {
   const body = {
     creating: `
       ${vm.progress ? `<p class="progress-step"><span class="spinner" aria-hidden="true"></span>${esc(vm.progress)}…</p>` : ''}
-      <p>Your server is being set up. Linux servers are usually ready in a few minutes; Windows
-        servers take 10 to 20 minutes because Windows finishes its own setup first. This page updates by itself.</p>
-      <p class="muted">When it's ready, its Console tab opens a session as the user "student".</p>`,
+      <p>Your server is being installed and updated. This takes a few minutes. This page updates by itself.</p>
+      <p class="muted">Then you can use its console, or connect with SSH.</p>`,
     deleting: '<p class="progress-step"><span class="spinner" aria-hidden="true"></span>Deleting the server and its disks…</p>',
     failed: `
       <p>Setting up this server didn't work.</p>
@@ -380,10 +389,12 @@ function renderDetail() {
     vm.cores ? `${vm.cores} ${vm.cores === 1 ? 'core' : 'cores'}` : null,
     vm.memoryMb ? `${bytes(vm.memoryMb * 1024 * 1024)} memory` : null,
   ].filter(Boolean).join(', ');
-  const tabs = [['overview', 'Overview', 'chart'], ['snapshots', 'Snapshots', 'camera'], ['console', 'Console', 'terminal']];
-  if (state.account.tailscale && vm.type !== 'lxc') tabs.push(['remote', 'Remote access', 'link']);
-  if (state.account.backups) tabs.push(['backups', 'Backups', 'archive']);
-  if (vm.osFamily === 'windows') tabs.push(['updates', 'Updates', 'download']);
+  // Someone the server is shared with has less: no snapshots, no reinstall, nothing that erases the work of the owner.
+  const tabs = [['overview', 'Overview', 'chart'], ...(vm.sharedBy ? [] : [['snapshots', 'Snapshots', 'camera']]), ['console', 'Console', 'terminal']];
+  if (state.account.tailscale && vm.type !== 'lxc' && !vm.sharedBy) tabs.push(['remote', 'Remote access', 'link']);
+  if (state.account.backups && !vm.sharedBy) tabs.push(['backups', 'Backups', 'archive']);
+  if (vm.osFamily === 'windows' && !vm.sharedBy) tabs.push(['updates', 'Updates', 'download']);
+  tabs.push(['sharing', 'Sharing', 'users']);
 
   $('#detail').innerHTML = `
     <div class="page">
@@ -418,6 +429,7 @@ function renderTab() {
   if (state.tab === 'overview') renderOverview(body);
   if (state.tab === 'snapshots') renderSnapshots(body);
   if (state.tab === 'console') renderConsole(body);
+  if (state.tab === 'sharing') renderSharing(body);
   if (state.tab === 'remote') renderRemote(body);
   if (state.tab === 'updates') renderUpdates(body);
   if (state.tab === 'backups') { state.browse = null; renderBackups(body); }
@@ -648,6 +660,26 @@ async function renderSnapshots(body) {
     </form>`;
 }
 
+function renderSharing(body) {
+  const { members, sharedBy } = state.detail;
+  body.innerHTML = sharedBy ? `
+    <h2>Sharing</h2>
+    <p>${esc(sharedBy)} shares this server with you. You can start it, stop it and use its console.</p>
+    <button class="btn danger" data-unshare="${esc(state.me.email)}">Leave this server</button>` : `
+    <h2>Sharing</h2>
+    <p>The people below see this server in their panel. They can start it, stop it and use its console,
+      so they can change everything on it. Only you can reinstall it, use its snapshots and share it.</p>
+    <form class="with-button share-form" id="share-form">
+      <input type="email" name="email" required maxlength="254" placeholder="first.last@epitech.eu" aria-label="Email address">
+      <button class="btn primary">Share</button>
+    </form>
+    ${members.length ? `<ul class="members">${members.map((email) => `
+      <li><span>${esc(email)}</span><button class="btn" data-unshare="${esc(email)}">Remove</button></li>`).join('')}</ul>`
+      : '<p class="muted">Not shared with anybody.</p>'}
+    <p class="muted">No email is sent: tell them to sign in to the panel. Removing someone does not remove the SSH keys
+      they added on the server.</p>`;
+}
+
 function renderConsole(body) {
   const running = state.detail.status === 'running';
   body.innerHTML = `
@@ -869,6 +901,18 @@ $('#detail').addEventListener('click', async (e) => {
     if (!(await confirmAction(`Delete snapshot "${name}"? This can't be undone.`, 'Delete'))) return;
     runTask(vmid, () => api(`/api/vms/${vmid}/snapshots/${encodeURIComponent(name)}`, { method: 'DELETE' }))
       .then(() => { if (state.tab === 'snapshots') renderTab(); });
+  }
+
+  if (t.dataset.unshare) {
+    const email = t.dataset.unshare;
+    const leaving = !!state.detail.sharedBy;
+    if (!(await confirmAction(leaving ? 'Leave this server? Only its owner can share it with you again.' : `Stop sharing with ${email}?`, leaving ? 'Leave' : 'Remove'))) return;
+    try {
+      const { members } = await api(`/api/vms/${vmid}/members/${encodeURIComponent(email)}`, { method: 'DELETE' });
+      if (leaving) { await loadList(); await openHome(); return; }
+      state.detail.members = members;
+      renderTab();
+    } catch (ex) { fail(ex); }
   }
 
   if (t.id === 'open-console') {
@@ -2061,7 +2105,7 @@ async function startApp(me) {
     const before = new Map(state.vms.map((v) => [v.vmid, `${v.state}/${v.status}/${v.progress}`]));
     await loadList().catch(() => {});
     const offer = !!state.account.systems;
-    if (pending || !state.vms.length) state.account = await api('/api/account').catch(() => state.account);
+    if (pending || state.vms.every((v) => v.sharedBy)) state.account = await api('/api/account').catch(() => state.account);
 
     if (state.view === 'overview') {
       // Redraw only when something visible changed (keeps keyboard focus otherwise).
@@ -2078,6 +2122,7 @@ async function startApp(me) {
       return;
     }
     const changed = before.get(now.vmid) !== `${now.state}/${now.status}/${now.progress}`;
+    if (now.state !== 'ready') state.tab = 'overview'; // where it opens when it is ready
     if (changed && !state.busy.has(now.vmid) && (now.state !== 'ready' || state.tab === 'overview')) loadDetail();
     else if (tick % 12 === 0 && state.tab === 'overview' && !$('.plot-tip:not([hidden])')) loadCharts(); // Proxmox has a new point each minute
   }, 5_000);

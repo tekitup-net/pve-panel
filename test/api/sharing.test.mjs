@@ -1,0 +1,103 @@
+// TekitUp: a customer shares a server, and the wait for the end of its setup.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { startStack, waitFor } from '../support/stack.mjs';
+
+let stack;
+let lena;
+let tom;
+let eve;
+let admin;
+let db;
+const ids = async (who) => (await who.get('/api/vms')).json.map((v) => v.vmid);
+const share = (who, email) => who.post('/api/vms/101/members', { email });
+const unshare = (who, email) => who.del(`/api/vms/101/members/${encodeURIComponent(email)}`);
+
+before(async () => {
+  stack = await startStack();
+  lena = await stack.customerWith('lena@example.com');
+  tom = await stack.customerWith('Tom@example.com');
+  eve = await stack.customerWith('eve@example.com');
+  admin = await stack.adminSession();
+  assert.equal((await admin.put('/api/admin/vms/101', { userId: lena.userId })).status, 200);
+  assert.equal((await admin.put('/api/admin/vms/102', { userId: tom.userId })).status, 200);
+  db = new DatabaseSync(path.join(stack.dir, 'panel.db'));
+});
+after(async () => { db?.close(); await stack?.stop(); });
+
+test('only the owner shares, and the other one can use the server but not erase it', async () => {
+  assert.equal((await share(tom, 'tom@example.com')).status, 404);
+  assert.equal((await share(lena, 'not an address')).status, 400);
+  assert.equal((await share(lena, 'LENA@example.com')).status, 400);
+  assert.deepEqual((await share(lena, 'tom@example.com')).json.members, ['tom@example.com']);
+  assert.deepEqual((await share(lena, 'TOM@example.com')).json.members, ['tom@example.com'], 'only once');
+
+  assert.deepEqual(await ids(tom), [102, 101], 'their own first');
+  assert.deepEqual(await ids(eve), []);
+  assert.equal((await tom.get('/api/vms')).json[1].sharedBy, 'lena@example.com');
+  assert.equal((await lena.get('/api/vms')).json[0].sharedBy, null);
+
+  assert.equal((await tom.post('/api/vms/101/power/start')).status, 200);
+  await waitFor(async () => (await tom.get('/api/vms/101')).json?.status === 'running', { what: 'server running' });
+  const seen = (await tom.get('/api/vms/101')).json;
+  assert.equal(seen.members, null, 'not who else has it');
+  assert.equal(seen.systems, null);
+  assert.equal((await tom.get('/api/vms/101/rrd')).status, 200);
+  await waitFor(async () => (await tom.post('/api/vms/101/console')).status === 200, { what: 'console', interval: 1500 });
+
+  for (const [method, url, body] of [
+    ['post', '/system', { system: 'debian-13' }], ['get', '/snapshots'], ['post', '/snapshots', { name: 'mine' }],
+    ['post', '/snapshots/mine/rollback'], ['del', '/snapshots/mine'], ['post', '/members', { email: 'eve@example.com' }],
+    ['post', '/reinstall', { templateId: 9000 }], ['post', '/resize', { cores: 4 }], ['get', '/backups'], ['get', '/tailscale'],
+    ['del', ''], ['del', '/members/eve%40example.com'],
+  ]) {
+    assert.equal((await tom[method](`/api/vms/101${url}`, body)).status, 404, `${method} ${url}`);
+  }
+  assert.deepEqual((await lena.get('/api/vms/101')).json.members, ['tom@example.com']);
+});
+
+test('it ends when the owner removes someone, when they leave, and when the server changes hands', async () => {
+  assert.deepEqual((await unshare(lena, 'Tom@Example.com')).json.members, []);
+  assert.deepEqual(await ids(tom), [102]);
+  assert.equal((await tom.post('/api/vms/101/console')).status, 404);
+
+  await share(lena, 'tom@example.com');
+  await share(lena, 'eve@example.com');
+  assert.equal((await unshare(tom, 'eve@example.com')).status, 404, 'only themselves');
+  assert.equal((await unshare(tom, 'tom@example.com')).status, 200);
+  assert.deepEqual(await ids(tom), [102]);
+
+  assert.deepEqual(await ids(eve), [101]);
+  await admin.put('/api/admin/vms/101', { userId: tom.userId });
+  assert.deepEqual([await ids(eve), await ids(lena), await ids(tom)], [[], [], [101, 102]]);
+  await admin.put('/api/admin/vms/101', { userId: lena.userId });
+});
+
+test('someone without an account yet can be invited, up to a limit', async () => {
+  await share(lena, 'late@example.com');
+  const late = await stack.customerWith('Late@example.com');
+  assert.deepEqual(await ids(late), [101]);
+  for (let i = 0; i < 9; i++) assert.equal((await share(lena, `friend${i}@example.com`)).status, 200);
+  assert.equal((await share(lena, 'one-more@example.com')).status, 409);
+});
+
+test('a new system is "being set up" until its guest agent answers, 15 minutes at most', async () => {
+  const setup = (seconds) => db.prepare('UPDATE vms SET setup = ? WHERE vmid = 102').run(Math.floor(Date.now() / 1000) - seconds);
+  const state = async () => (await tom.get('/api/vms')).json.find((v) => v.vmid === 102);
+  await tom.post('/api/vms/102/power/stop');
+  await waitFor(async () => (await tom.get('/api/vms/102')).json?.status === 'stopped', { what: 'server stopped' });
+
+  setup(60);
+  assert.deepEqual([(await state()).state, (await state()).progress], ['creating', 'Finishing setup']);
+  assert.equal((await tom.post('/api/vms/102/console')).status, 409);
+  assert.equal((await tom.post('/api/vms/102/power/start')).status, 409);
+  setup(901);
+  assert.equal((await state()).state, 'ready');
+
+  await tom.post('/api/vms/102/power/start');
+  setup(10);
+  await waitFor(async () => (await state()).state === 'ready', { what: 'the agent answers' });
+  assert.equal((await tom.get('/api/vms/102')).status, 200);
+});

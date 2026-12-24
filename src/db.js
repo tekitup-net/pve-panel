@@ -225,6 +225,18 @@ db.exec(`
 // shows the previous owner's backups. Kept current by triggers on every insert
 // and owner change (admin interface, CLI, self-service creation).
 addColumn('vms', 'assigned_at', 'TEXT');
+// TekitUp: when provision-fr-mlh1 started a new system (Unix time), until cloud-init is done with it
+addColumn('vms', 'setup', 'INTEGER');
+// TekitUp: who else may use a server. By address, so that someone who never signed in can be invited.
+db.exec(`
+  CREATE TABLE IF NOT EXISTS vm_members (
+    vmid  INTEGER NOT NULL REFERENCES vms(vmid) ON DELETE CASCADE,
+    email TEXT NOT NULL COLLATE NOCASE,
+    PRIMARY KEY (vmid, email)
+  );
+  CREATE TRIGGER IF NOT EXISTS vm_members_of_owner AFTER UPDATE OF user_id ON vms WHEN NEW.user_id IS NOT OLD.user_id
+  BEGIN DELETE FROM vm_members WHERE vmid = NEW.vmid; END;
+`);
 addColumn('users', 'max_backups', 'INTEGER');               // per server; NULL = default from the settings
 db.exec(`
   UPDATE vms SET assigned_at = COALESCE(

@@ -1,10 +1,9 @@
 import crypto from 'node:crypto';
 import WebSocket from 'ws';
-import { db, audit } from '../db.js';
+import { audit } from '../db.js';
 import { config } from '../config.js';
-import { pve, locateGuest, guestPath, authHeader, tlsOptions } from '../pve.js';
-
-const ownedByUser = db.prepare('SELECT * FROM vms WHERE vmid = ? AND user_id = ?');
+import { pve, guestPath, authHeader, tlsOptions } from '../pve.js';
+import { usableGuest, isCustom, fixedIps } from './vms.js';
 
 // One-time console sessions. A session is created by the POST route and
 // consumed by the first websocket connection that presents its id.
@@ -12,8 +11,14 @@ const sessions = new Map();
 const SESSION_TTL_MS = 30_000;
 
 // TekitUp: a serial port has room for one terminal, a second one waits without a word.
-// So the last window opened takes it from the one before. VMID: how to end that one.
+// So the last window opened takes it from the one before. VMID: who has it, and how to end it.
 const terminals = new Map();
+
+/** For someone who may not use the server any more. */
+export function closeConsole(vmid, email) {
+  const terminal = terminals.get(vmid);
+  if (terminal?.email.toLowerCase() === email.toLowerCase()) terminal.end();
+}
 
 setInterval(() => {
   const now = Date.now();
@@ -26,18 +31,15 @@ export default async function consoleRoutes(app) {
     preHandler: app.authenticate,
     config: { rateLimit: { max: 10, timeWindow: '1 minute' } },
   }, async (req, reply) => {
-    const vmid = Number(req.params.vmid);
-    const row = Number.isInteger(vmid) ? ownedByUser.get(vmid, req.account.id) : null;
-    if (!row) return reply.code(404).send({ error: 'Server not found' });
-    if (row.state !== 'ready') return reply.code(409).send({ error: 'This server is not ready yet' });
-    const guest = await locateGuest(vmid);
+    const { guest } = await usableGuest(req);
+    const { vmid } = guest;
     if (guest.status !== 'running') {
       return reply.code(409).send({ error: 'Start the server to open its console' });
     }
 
     // A VM whose screen is a serial port sends text: a real terminal instead of a picture.
-    const { vga } = await pve.get(`${guestPath(guest)}/config`);
-    const terminal = /(^|,)(type=)?serial\d/.test(vga ?? '');
+    const cfg = await pve.get(`${guestPath(guest)}/config`);
+    const terminal = /(^|,)(type=)?serial\d/.test(cfg.vga ?? '');
     const vnc = terminal
       ? await pve.post(`${guestPath(guest)}/termproxy`)
       : await pve.post(`${guestPath(guest)}/vncproxy`, { websocket: 1 });
@@ -52,7 +54,11 @@ export default async function consoleRoutes(app) {
     });
     audit(req, vmid, 'console_open');
 
-    if (terminal) return { session: id, terminal, name: guest.name };
+    if (terminal) {
+      // Where to connect with SSH, for the welcome message. A server made by hand has its own rules, and no message.
+      const address = fixedIps(cfg)?.find((ip) => !ip.startsWith('10.')) ?? 'ADDRESS';
+      return { session: id, terminal, name: guest.name, ssh: isCustom(cfg) ? null : `${cfg.ciuser ?? 'student'}@${address}` };
+    }
     // noVNC uses the Proxmox ticket as the VNC password.
     return { session: id, password: vnc.ticket, name: guest.name };
   });
@@ -113,9 +119,9 @@ export default async function consoleRoutes(app) {
     if (s.login) {
       const { vmid } = s.guest;
       const end = () => { client.close(4002, 'Opened in another window'); closeBoth(); };
-      terminals.get(vmid)?.();
-      terminals.set(vmid, end);
-      client.on('close', () => { if (terminals.get(vmid) === end) terminals.delete(vmid); });
+      terminals.get(vmid)?.end();
+      terminals.set(vmid, { end, email: req.account.email });
+      client.on('close', () => { if (terminals.get(vmid)?.end === end) terminals.delete(vmid); });
     }
   });
 }
