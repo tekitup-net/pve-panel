@@ -103,3 +103,20 @@ test('deleting a customer removes servers, VPN devices, the private network and 
   assert.equal(/\[Peer\]/.test(stack.mock.gwFiles.get('/etc/wireguard/panel-peers.conf') ?? ''), false, 'VPN peer removed');
   assert.equal((await leaving.get('/api/vms')).status, 401, 'session no longer valid');
 });
+
+test('the size of the server of a customer: saved, checked, and removed', async () => {
+  const c = await stack.customerWith('big@example.com');
+  const set = async (vmSize) => (await admin.patch(`/api/admin/users/${c.userId}`, { vmSize })).status;
+  const read = async () => (await admin.get('/api/admin/users')).json.find((u) => u.id === c.userId).vmSize;
+  assert.equal(await read(), null);
+  assert.equal(await set({ cores: 4, memoryGb: 8, diskGb: 64 }), 200);
+  assert.deepEqual(await read(), { cores: 4, memoryGb: 8, diskGb: 64 });
+  for (const wrong of [
+    { cores: 17, memoryGb: 8, diskGb: 64 }, { cores: 4, memoryGb: 1, diskGb: 64 }, { cores: 4, memoryGb: 8, diskGb: 501 },
+    { cores: 4, memoryGb: 8 }, '4 8192 64',
+  ]) assert.equal(await set(wrong), 400, JSON.stringify(wrong));
+  await admin.patch(`/api/admin/users/${c.userId}`, { maxBackups: null });
+  assert.deepEqual(await read(), { cores: 4, memoryGb: 8, diskGb: 64 }, 'another setting leaves it');
+  assert.equal(await set(null), 200);
+  assert.equal(await read(), null);
+});
