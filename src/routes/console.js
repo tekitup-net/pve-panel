@@ -11,6 +11,10 @@ const ownedByUser = db.prepare('SELECT * FROM vms WHERE vmid = ? AND user_id = ?
 const sessions = new Map();
 const SESSION_TTL_MS = 30_000;
 
+// TekitUp: a serial port has room for one terminal, a second one waits without a word.
+// So the last window opened takes it from the one before. VMID: how to end that one.
+const terminals = new Map();
+
 setInterval(() => {
   const now = Date.now();
   for (const [id, s] of sessions) if (s.expires < now) sessions.delete(id);
@@ -105,5 +109,13 @@ export default async function consoleRoutes(app) {
     });
     client.on('close', closeBoth);
     client.on('error', closeBoth);
+
+    if (s.login) {
+      const { vmid } = s.guest;
+      const end = () => { client.close(4002, 'Opened in another window'); closeBoth(); };
+      terminals.get(vmid)?.();
+      terminals.set(vmid, end);
+      client.on('close', () => { if (terminals.get(vmid) === end) terminals.delete(vmid); });
+    }
   });
 }

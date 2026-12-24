@@ -51,7 +51,7 @@ async function openTerminal(url, name) {
   const font = '"JetBrains Mono Variable", monospace';
   await document.fonts.load(`16px ${font}`);
   // shortcut: a serial port has no size, so the VM believes 80x24; the text grows with the window instead.
-  const fontSize = () => Math.max(8, Math.floor(Math.min(screen.clientWidth / 80 / 0.62, screen.clientHeight / 24 / 1.35)));
+  const fontSize = () => Math.max(6, Math.floor(Math.min(screen.clientWidth / 80 / 0.62, screen.clientHeight / 24 / 1.35)));
   term = new Terminal({ cols: 80, rows: 24, scrollback: 5000, cursorBlink: true, fontFamily: font, fontSize: fontSize() });
   term.open(screen);
   addEventListener('resize', () => { term.options.fontSize = fontSize(); });
@@ -106,8 +106,8 @@ async function openTerminal(url, name) {
     }
     term.write(bytes);
   });
-  socket.addEventListener('close', () => {
-    setState('Disconnected');
+  socket.addEventListener('close', ({ code }) => {
+    setState(code === 4002 ? 'Opened in another window' : 'Disconnected');
     reconnect.hidden = false;
     paste.disabled = true;
   });

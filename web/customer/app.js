@@ -246,6 +246,7 @@ function renderHome() {
               </label>`).join('')}
             </div>
             <p class="muted">Changing it later erases the server. Not sure? Keep Ubuntu.</p>
+            ${sshKeysField()}
             <div><button class="btn primary">Create my server</button></div>
           </fieldset>
         </form>` : ''}
@@ -261,17 +262,27 @@ function renderHome() {
   renderMap(animate);
 }
 
+/** For a new system only: cloud-init reads the keys at the first start. */
+const sshKeysField = () => `
+  <label>SSH public keys
+    <textarea name="sshKeys" rows="3" maxlength="8000" spellcheck="false" placeholder="ssh-ed25519 AAAA… you@laptop">${esc(state.account.sshKeys)}</textarea>
+    <span class="hint">Optional, one per line. To connect with <span class="mono">ssh student@</span> and the address of the server.
+      No key yet? Run <span class="mono">ssh-keygen</span> on your computer, and paste the file that ends with <span class="mono">.pub</span>.</span>
+  </label>`;
+
 $('#detail').addEventListener('submit', async (e) => {
   if (e.target.id === 'reinstall-system') {
     e.preventDefault();
     const { vmid } = state.detail;
     const system = e.target.system.value;
+    const sshKeys = e.target.sshKeys.value;
     const sure = await promptText(`Erase this server and install ${state.detail.systems[system]}?`, {
       hint: 'Nothing can be recovered. Type ERASE to confirm.', okLabel: 'Erase and reinstall', pattern: 'ERASE', danger: true,
     });
     if (!sure) return;
     try {
-      await api(`/api/vms/${vmid}/system`, { method: 'POST', body: { system } });
+      await api(`/api/vms/${vmid}/system`, { method: 'POST', body: { system, sshKeys } });
+      state.account = await api('/api/account');
       await loadList();
       await loadDetail();
     } catch (ex) {
@@ -284,11 +295,13 @@ $('#detail').addEventListener('submit', async (e) => {
   const button = e.target.querySelector('button');
   button.disabled = true;
   try {
-    await api('/api/system', { method: 'POST', body: { system: e.target.system.value } });
+    await api('/api/system', { method: 'POST', body: { system: e.target.system.value, sshKeys: e.target.sshKeys.value } });
   } catch (ex) {
     fail(ex);
+    button.disabled = false;
   }
   state.account = await api('/api/account').catch(() => state.account);
+  if (state.account.systems) return; // refused, such as a wrong key: the form stays, to correct it
   if (state.view === 'overview') renderHome();
 });
 
@@ -463,6 +476,7 @@ function renderOverview(body) {
             Its addresses and its size stay. It takes a few minutes.</p>
           <label>System <select name="system">${Object.entries(vm.systems).map(([id, name]) =>
             `<option value="${esc(id)}">${esc(name)}</option>`).join('')}</select></label>
+          ${sshKeysField()}
         </div>
         <button class="btn danger">${icon('restart')}<span>Reinstall…</span></button>
       </form>` : ''}

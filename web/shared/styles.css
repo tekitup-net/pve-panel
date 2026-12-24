@@ -528,6 +528,7 @@ img.brand-logo { width: auto; max-width: 180px; object-fit: contain; }
 }
 .danger-zone h2 { font-size: 16px; margin: 0 0 2px; }
 .danger-zone p { margin: 0; font-size: 14px; }
+.danger-zone label { margin-top: 12px; }
 
 .snap-list { list-style: none; padding: 0; margin: 0 0 28px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); overflow: hidden; }
 .snap-list li { display: flex; gap: 12px; align-items: center; padding: 14px 18px; flex-wrap: wrap; }
@@ -1176,4 +1177,4 @@ dialog::backdrop { background: color-mix(in srgb, #0b151b 42%, transparent); bac
 .file-list a.btn, .backup-list a.btn { text-decoration: none; }
 .choice-tag { font-weight: 600; margin-left: 4px; vertical-align: 1px; }
 
-.console-frame { display: block; width: 100%; height: max(420px, calc(100vh - 320px)); border: 1px solid var(--line); border-radius: 8px; background: #000; }
+.console-frame { display: block; width: 100%; aspect-ratio: 1080 / 735; min-height: 340px; max-height: max(340px, calc(100vh - 320px)); border: 1px solid var(--line); border-radius: 8px; }

@@ -27,15 +27,37 @@ const findTask = db.prepare('SELECT * FROM tasks WHERE upid = ? AND user_id = ?'
 
 // TekitUp: the student chooses, vm-creator makes the server. The same names are in its provision.py.
 const SYSTEMS = { 'ubuntu-26.04': 'Ubuntu 26.04 LTS', 'debian-13': 'Debian 13', 'almalinux-10': 'AlmaLinux 10' };
-const systemOf = db.prepare('SELECT os FROM users WHERE id = ?');
+const systemOf = db.prepare('SELECT os, ssh_keys FROM users WHERE id = ?');
+const saveKeys = db.prepare('UPDATE users SET ssh_keys = ? WHERE id = ?');
 const chooseSystem = db.prepare("UPDATE users SET os = ? WHERE id = ? AND os = ''");
 const askReinstall = db.prepare('UPDATE vms SET reinstall = ? WHERE vmid = ? AND reinstall IS NULL');
 const SYSTEM_BODY = {
   type: 'object',
   required: ['system'],
   additionalProperties: false,
-  properties: { system: { type: 'string', enum: Object.keys(SYSTEMS) } },
+  properties: { system: { type: 'string', enum: Object.keys(SYSTEMS) }, sshKeys: { type: 'string', maxLength: 8000 } },
 };
+
+/**
+ * TekitUp: the public keys of a student, one per line. A key cut short would only fail later, in Proxmox.
+ * The comment is left out: Proxmox writes it as it is in the YAML of cloud-init, where "a: b" breaks everything.
+ */
+function publicKeys(text) {
+  const refuse = (error) => { throw Object.assign(new Error(error), { statusCode: 400 }); };
+  if (/PRIVATE KEY/.test(text)) refuse('This is a private key: keep it secret. Paste the public one, from the file that ends with .pub');
+  return text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean).map((line) => {
+    const [, type, key] = /^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(?:256|384|521)|sk-(?:ssh-ed25519|ecdsa-sha2-nistp256)@openssh\.com)\s+([A-Za-z0-9+/]+={0,2})(?:\s|$)/.exec(line) ?? [];
+    const blob = Buffer.from(key ?? '', 'base64');
+    // Fields one after the other, each with its length, and the first one is the type.
+    let end = 0;
+    let fields = 0;
+    while (end + 4 <= blob.length) { end += 4 + blob.readUInt32BE(end); fields++; }
+    if (fields < 2 || end !== blob.length || blob.toString('latin1', 4, 4 + blob.readUInt32BE(0)) !== type) {
+      refuse('An SSH key is not complete, or not in the OpenSSH format (ssh-ed25519 AAAA…). One key per line.');
+    }
+    return `${type} ${key}`;
+  }).join('\n');
+}
 
 /**
  * The fixed addresses of a server, IPv6 first: known without the guest agent.
@@ -203,8 +225,8 @@ export default async function vmRoutes(app) {
     // Version number only; commit, build date and update status stay admin-only.
     const panelVersion = config.showVersionToCustomers ? versionInfo.version : null;
     const backups = backupsAvailableFor(a.id);
-    const { os } = systemOf.get(a.id);
-    const choice = { systems: os === '' ? SYSTEMS : null, system: SYSTEMS[os] ?? null };
+    const { os, ssh_keys: sshKeys } = systemOf.get(a.id);
+    const choice = { systems: os === '' ? SYSTEMS : null, system: SYSTEMS[os] ?? null, sshKeys: sshKeys ?? '' };
     if (!a.can_create) return { canCreate: false, network, vpn, tailscale, panelVersion, backups, ...choice };
     return {
       canCreate: true,
@@ -222,9 +244,11 @@ export default async function vmRoutes(app) {
   app.post('/api/system', {
     schema: { body: SYSTEM_BODY },
   }, async (req, reply) => {
+    const keys = publicKeys(req.body.sshKeys ?? '');
     if (!chooseSystem.run(req.body.system, req.account.id).changes) {
       return reply.code(409).send({ error: 'There is nothing to choose, or it is already done' });
     }
+    saveKeys.run(keys, req.account.id);
     audit(req, null, 'system_chosen', { system: req.body.system });
     return reply.code(202).send({ system: SYSTEMS[req.body.system] });
   });
@@ -236,6 +260,7 @@ export default async function vmRoutes(app) {
     if (isCustom(await pve.get(`${path}/config`))) {
       return reply.code(409).send({ error: 'This server was made for you by hand. Ask us to reinstall it.' });
     }
+    saveKeys.run(publicKeys(req.body.sshKeys ?? ''), req.account.id);
     askReinstall.run(req.body.system, row.vmid);
     audit(req, row.vmid, 'reinstall_asked', { system: req.body.system });
     return reply.code(202).send({ started: true });

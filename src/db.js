@@ -143,6 +143,8 @@ addColumn('users', 'deleting', 'INTEGER NOT NULL DEFAULT 0');
 addColumn('users', 'os', 'TEXT');
 // TekitUp: the system a student asked to reinstall, until vm-creator has done it
 addColumn('vms', 'reinstall', 'TEXT');
+// TekitUp: the public SSH keys for the next system, one per line
+addColumn('users', 'ssh_keys', 'TEXT');
 addColumn('users', 'deletion_error', 'TEXT');
 
 // Proxmox OS type of each server (e.g. "win11", "l26"), remembered so lists and
