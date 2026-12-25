@@ -266,6 +266,9 @@ async function refreshQuota() {
   if ($('#quota')) $('#quota').innerHTML = quotaCard();
 }
 
+/** TekitUp: provision-fr-mlh1 gives a new account its server, or the choice of one, in a few seconds. */
+const isNew = () => Date.now() < state.newUntil;
+
 function renderHome() {
   const running = state.vms.filter((v) => v.state === 'ready' && v.status === 'running').length;
   const n = state.vms.length;
@@ -277,6 +280,7 @@ function renderHome() {
       ? 'You have no servers yet. Create your first one; it is ready to use in a few minutes.'
       : state.account.systems ? 'Your server is waiting for you. Choose its system and its size.'
       : state.account.system ? `Your server with ${state.account.system} is being created. It appears here in a few minutes.`
+      : isNew() ? 'One moment, we are getting your account ready…'
       : 'You have no servers yet. When your provider adds one to your account, it appears here.';
 
   const typed = $('#choose-system'); // a redraw keeps what is in the form
@@ -2299,6 +2303,8 @@ async function startApp(me) {
   pv.textContent = state.account.panelVersion ? `Version ${state.account.panelVersion}` : '';
   renderNotice();
   await loadList().catch(fail);
+  state.newUntil = Date.now() + 60_000;
+  setTimeout(() => { if (state.view === 'overview' && !state.vms.length && !state.account.systems) renderHome(); }, 60_100);
 
   if (location.hash === '#new' && state.account.canCreate) {
     await openCreate();
@@ -2312,14 +2318,15 @@ async function startApp(me) {
     else await openHome();
   }
 
-  // Every 10 s normally, every 5 s while a server is being created or deleted.
+  // Every 10 s normally, every 5 s while a server is being created or deleted, every second while a person waits for the form.
   clearInterval(state.poll);
   let tick = 0;
-  state.poll = setInterval(async () => {
-    if (document.hidden) return;
-    tick += 1;
-    const pending = state.vms.some((v) => v.state === 'creating' || v.state === 'deleting');
-    if (!pending && tick % 2) return;
+  let asking = false;
+  const refresh = async () => {
+    const { systems, asked } = state.account;
+    const pending = asked || state.vms.some((v) => v.state === 'creating' || v.state === 'deleting');
+    const form = !systems && !asked && (state.choosing || (isNew() && !state.vms.length));
+    if (tick % (form ? 1 : pending ? 5 : 10)) return;
 
     const before = new Map(state.vms.map((v) => [v.vmid, lookOf(v)]));
     await loadList().catch(() => {});
@@ -2351,8 +2358,14 @@ async function startApp(me) {
       const detail = await api(`/api/vms/${now.vmid}`).catch(() => null);
       if (detail?.vmid === state.selected && state.tab === 'sharing') { state.detail.links = detail.links; renderLinks(); }
     }
-    else if (tick % 12 === 0 && state.tab === 'overview' && !$('.plot-tip:not([hidden])')) loadCharts(); // Proxmox has a new point each minute
-  }, 5_000);
+    else if (tick % 60 === 0 && state.tab === 'overview' && !$('.plot-tip:not([hidden])')) loadCharts(); // Proxmox has a new point each minute
+  };
+  state.poll = setInterval(async () => {
+    if (document.hidden || asking) return;
+    tick += 1;
+    asking = true;
+    try { await refresh(); } finally { asking = false; }
+  }, 1_000);
 }
 
 // ---------- invitation link (#invite=<token>) --------------------------------
