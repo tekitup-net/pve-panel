@@ -264,6 +264,18 @@ async function refreshQuota() {
   if (!$('#quota')) return;
   await loadUsage().catch(() => {}); // the next redraw asks again
   if ($('#quota')) $('#quota').innerHTML = quotaCard();
+  const button = $('[data-new-server]');
+  if (button) Object.assign(button, { disabled: !!noNewServer(), title: noNewServer() });
+}
+
+const quotaUsed = (left) => left.servers < 1 || left.cores < 1 || left.memoryMb < 2048 || left.diskGb < 32;
+
+/** TekitUp: why the button "New server" is grey, or ''. The quota just below it shows the numbers. */
+function noNewServer() {
+  const left = remaining();
+  return state.account.system ? 'One at a time: wait until the new server is ready'
+    : left.servers < 1 ? `You have ${state.account.limits.servers} servers, the most for one person`
+    : quotaUsed(left) ? 'Your quota is used: make a server smaller, or delete one' : '';
 }
 
 /** TekitUp: provision-fr-mlh1 gives a new account its server, or the choice of one, in a few seconds. */
@@ -287,7 +299,8 @@ function renderHome() {
   const chosen = typed?.system?.value;
   if (!own) state.usage = null; // such as after deleting the last one
   const left = remaining();
-  const blocked = left.servers < 1 || left.cores < 1 || left.memoryMb < 2048 || left.diskGb < 32;
+  const blocked = quotaUsed(left);
+  const why = noNewServer();
   // With a server already, behind the button "New server".
   const choose = !(own ? state.choosing : state.account.systems) ? '' : blocked || !state.account.systems ? `
         <div class="pending" id="choose-system">
@@ -301,6 +314,7 @@ function renderHome() {
             <div class="choices">${Object.entries(state.account.systems).map(([id, name], i) => `
               <label class="choice">
                 <input type="radio" name="system" value="${esc(id)}" ${(chosen ? id === chosen : !i) ? 'checked' : ''}>
+                <span class="os-tile choice-ico os-linux">${osIcon(id.split('-')[0], 18)}</span>
                 <span><strong>${esc(name)}</strong></span>
               </label>`).join('')}
             </div>
@@ -335,7 +349,7 @@ function renderHome() {
           <h1>Overview</h1>
           <p class="lede">${lede}</p>
         </div>
-        ${own && state.account.room && !state.choosing ? `<button class="btn primary" data-new-server ${state.account.system ? 'disabled title="One at a time: wait until the new server is ready"' : ''}>${icon('plus')}<span>New server</span></button>` : ''}
+        ${own && state.account.room && !state.choosing ? `<button class="btn primary" data-new-server ${why ? `disabled title="${why}"` : ''}>${icon('plus')}<span>New server</span></button>` : ''}
         ${state.account.canCreate ? `<button class="btn primary" data-open-create>${icon('plus')}<span>New server</span></button>` : ''}
       </header>
       ${choose}
