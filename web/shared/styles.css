@@ -781,6 +781,7 @@ dialog#twofa-admin { max-width: min(540px, calc(100vw - 32px)); }
 .size-pending p { flex: 1; min-width: 260px; }
 .size-row { margin-top: 12px; }
 .danger-zone + .danger-zone { margin-top: 12px; }
+.waiting, .waiting:hover { cursor: default; background: transparent; }
 .setting { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: center; justify-content: space-between; padding: 16px 0; border-bottom: 1px solid var(--line); }
 .setting h2 { font-size: 16px; font-weight: 600; margin: 0 0 2px; }
 .setting p { margin: 0; font-size: 14px; }

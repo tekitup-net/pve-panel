@@ -147,8 +147,9 @@ function renderList() {
       ? `<button class="nav-item" id="vpn-access" aria-current="${state.view === 'vpn'}">${icon('shield')}<span>VPN access</span></button>` : '',
   ].join('');
 
+  const { asked } = state.account;
   $('#vm-count').textContent = state.vms.length ? String(state.vms.length) : '';
-  $('#vm-list').innerHTML = state.vms.length ? state.vms.map((vm) => `
+  $('#vm-list').innerHTML = state.vms.length || asked ? state.vms.map((vm) => `
       <li>
         <button class="unit" data-vmid="${vm.vmid}" aria-current="${state.view === 'server' && vm.vmid === state.selected}">
           <span class="unit-glyph status-${statusOf(vm)}">${osIcon(vm.distro ?? vm.os, 18)}<i class="led"></i></span>
@@ -157,7 +158,13 @@ function renderList() {
             <span class="unit-meta">${esc(statusWord(vm))}</span>
           </span>
         </button>
-      </li>`).join('')
+      </li>`).join('') + (asked ? `
+      <li>
+        <div class="unit waiting">
+          <span class="unit-glyph status-busy">${osIcon(asked.distro, 18)}<i class="led"></i></span>
+          <span class="unit-text"><span class="unit-name">New server</span><span class="unit-meta">Creating…</span></span>
+        </div>
+      </li>` : '')
     : '<li class="side-empty">No servers yet</li>';
 }
 
@@ -225,14 +232,26 @@ function serverRow(vm) {
     </li>`;
 }
 
+/** TekitUp: the server that provision-fr-mlh1 is making. The panel knows it only when it is there. */
+const askedRow = ({ distro, system, cores, memoryMb, diskGb }) => `
+    <li>
+      <div class="server-row waiting" role="status">
+        <span class="os-tile os-linux">${osIcon(distro, 22)}</span>
+        <span class="row-main">
+          <span class="row-name">New server</span>
+          <span class="row-facts">${esc(system)}${cores ? `, ${cores} ${cores === 1 ? 'core' : 'cores'}, ${gbOf(memoryMb)} memory, ${diskGb} GB disk` : ''}. It takes a few minutes.</span>
+        </span>
+        <span class="pill pill-busy">Creating…</span>
+      </div>
+    </li>`;
+
 function renderHome() {
   const running = state.vms.filter((v) => v.state === 'ready' && v.status === 'running').length;
   const n = state.vms.length;
   const own = state.vms.some((v) => !v.sharedBy);
   const lede = n && (own || !state.account.systems)
     ? `${n} server${n === 1 ? '' : 's'}, ${running} running.${
-      own && state.account.system ? ` One more with ${state.account.system} is being created.`
-      : own && state.account.full ? ' We had no room for the new one you asked for: try a smaller one, or contact us.' : ''}`
+      own && state.account.full ? ' We had no room for the new one you asked for: try a smaller one, or contact us.' : ''}`
     : state.account.canCreate
       ? 'You have no servers yet. Create your first one; it is ready to use in a few minutes.'
       : state.account.systems ? 'Your server is waiting for you. Choose its system and its size.'
@@ -291,14 +310,14 @@ function renderHome() {
           <h1>Overview</h1>
           <p class="lede">${lede}</p>
         </div>
-        ${own && state.account.room && !state.account.system && !state.choosing ? `<button class="btn primary" data-new-server>${icon('plus')}<span>New server</span></button>` : ''}
+        ${own && state.account.room && !state.choosing ? `<button class="btn primary" data-new-server ${state.account.system ? 'disabled title="One at a time: wait until the new server is ready"' : ''}>${icon('plus')}<span>New server</span></button>` : ''}
         ${state.account.canCreate ? `<button class="btn primary" data-open-create>${icon('plus')}<span>New server</span></button>` : ''}
       </header>
       ${choose}
-      ${n ? `
+      ${n || state.account.asked ? `
         <section class="server-list">
           <h2 class="h2">${icon('server', { size: 18, cls: 'head-icon' })}Servers</h2>
-          <ul class="rows">${state.vms.map(serverRow).join('')}</ul>
+          <ul class="rows">${state.vms.map(serverRow).join('')}${state.account.asked ? askedRow(state.account.asked) : ''}</ul>
         </section>` : ''}
     </div>`;
 
@@ -365,6 +384,7 @@ $('#detail').addEventListener('submit', async (e) => {
     button.disabled = false;
   }
   state.account = await api('/api/account').catch(() => state.account);
+  renderList();
   if (state.account.systems) return; // refused, such as a wrong key: the form stays, to correct it
   if (state.view === 'overview') renderHome();
 });
@@ -2280,6 +2300,7 @@ async function startApp(me) {
     const offered = offer();
     state.account = await api('/api/account').catch(() => state.account);
     renderNotice();
+    if (offered !== offer()) renderList();
 
     if (state.view === 'overview') {
       // Redraw only when something visible changed (keeps keyboard focus otherwise).

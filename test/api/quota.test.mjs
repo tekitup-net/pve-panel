@@ -53,6 +53,7 @@ test('a new server: only when it is offered, once, and inside the quota', async 
   assert.deepEqual(user(lena), { os: '', vm_size: null });
   assert.equal(await create(lena, { cores: 3 }), 202);
   assert.deepEqual(user(lena), { os: 'debian-13', vm_size: '3 4096 32' });
+  assert.deepEqual((await lena.get('/api/account')).json.asked, { distro: 'debian', system: 'Debian 13', cores: 3, memoryMb: 4096, diskGb: 32 });
   assert.equal(await create(lena), 409, 'one at a time');
 
   // It is there: the next one only has what is left.

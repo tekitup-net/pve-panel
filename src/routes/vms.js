@@ -49,7 +49,7 @@ const findTask = db.prepare('SELECT * FROM tasks WHERE upid = ? AND user_id = ?'
 
 // TekitUp: the student chooses, provision-fr-mlh1 makes the server. The same names are in its provision.py.
 const SYSTEMS = { 'ubuntu-26.04': 'Ubuntu 26.04 LTS', 'debian-13': 'Debian 13', 'almalinux-10': 'AlmaLinux 10' };
-const systemOf = db.prepare(`SELECT os, ssh_keys, (SELECT COUNT(*) FROM vms WHERE user_id = users.id) < max_servers AS room
+const systemOf = db.prepare(`SELECT os, vm_size, ssh_keys, (SELECT COUNT(*) FROM vms WHERE user_id = users.id) < max_servers AS room
   FROM users WHERE id = ?`);
 const saveKeys = db.prepare('UPDATE users SET ssh_keys = ? WHERE id = ?');
 // One change of size at a time for each person, a new server or a new size: the quota does not see what is only asked.
@@ -329,8 +329,10 @@ export default async function vmRoutes(app) {
     // Version number only; commit, build date and update status stay admin-only.
     const panelVersion = config.showVersionToCustomers ? versionInfo.version : null;
     const backups = backupsAvailableFor(a.id);
-    const { os, ssh_keys: sshKeys, room } = systemOf.get(a.id);
-    const choice = { systems: room && (os === '' || os === 'full') ? SYSTEMS : null, system: (room && SYSTEMS[os]) || null, room: !!room, full: os === 'full', limits: limitsOf(a), sshKeys: sshKeys ?? '', notice: currentNotice() };
+    const { os, vm_size: size, ssh_keys: sshKeys, room } = systemOf.get(a.id);
+    const [cores, memoryMb, diskGb] = (size ?? '').split(' ').map(Number);
+    const asked = room && SYSTEMS[os] ? { distro: os.split('-')[0], system: SYSTEMS[os], cores, memoryMb, diskGb } : null;
+    const choice = { systems: room && (os === '' || os === 'full') ? SYSTEMS : null, system: (room && SYSTEMS[os]) || null, asked, room: !!room, full: os === 'full', limits: limitsOf(a), sshKeys: sshKeys ?? '', notice: currentNotice() };
     if (!a.can_create) return { canCreate: false, network, vpn, tailscale, panelVersion, backups, ...choice };
     return {
       canCreate: true,
