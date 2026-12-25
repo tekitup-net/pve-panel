@@ -48,7 +48,7 @@ const insertTask = db.prepare(
 const findTask = db.prepare('SELECT * FROM tasks WHERE upid = ? AND user_id = ?');
 
 // TekitUp: the student chooses, provision-fr-mlh1 makes the server. The same names are in its provision.py.
-const SYSTEMS = { 'ubuntu-26.04': 'Ubuntu 26.04 LTS', 'debian-13': 'Debian 13', 'almalinux-10': 'AlmaLinux 10' };
+const SYSTEMS = { 'ubuntu-26.04': 'Ubuntu 26.04 LTS', 'debian-13': 'Debian 13', 'almalinux-10': 'AlmaLinux 10', 'nixos-26.11': 'NixOS 26.11' };
 const systemOf = db.prepare(`SELECT os, vm_size, ssh_keys, rules, (SELECT COUNT(*) FROM vms WHERE user_id = users.id) < max_servers AS room
   FROM users WHERE id = ?`);
 const saveKeys = db.prepare('UPDATE users SET ssh_keys = ? WHERE id = ?');
@@ -225,12 +225,12 @@ function familyOf(ostype) {
 }
 
 /**
- * TekitUp: 'ubuntu' | 'debian' | 'almalinux' | null, kept in the column ostype. provision-fr-mlh1
+ * TekitUp: 'ubuntu' | 'debian' | 'almalinux' | 'nixos' | null, kept in the column ostype. provision-fr-mlh1
  * writes the system in the notes of the VM. The older VMs say nothing: they are all Ubuntu.
  */
-const DISTRO = /^(ubuntu|debian|almalinux)$/;
+const DISTRO = /^(ubuntu|debian|almalinux|nixos)$/;
 const systemType = (cfg) => (/^w/.test(cfg.ostype ?? '') ? cfg.ostype
-  : /^System: (ubuntu|debian|almalinux)-/m.exec(cfg.description ?? '')?.[1] ?? 'ubuntu');
+  : /^System: (ubuntu|debian|almalinux|nixos)-/m.exec(cfg.description ?? '')?.[1] ?? 'ubuntu');
 
 function osOf(row, ostype) {
   const known = familyOf(ostype ?? row.ostype);
