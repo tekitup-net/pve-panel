@@ -51,7 +51,9 @@ db.exec(`
 // ---- Migrations for existing databases -----------------------------------
 function addColumn(table, column, definition) {
   const columns = db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name);
-  if (!columns.includes(column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+  if (columns.includes(column)) return false;
+  db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+  return true;
 }
 
 // Self-service server creation (off unless an admin enables it per customer)
@@ -139,15 +141,16 @@ db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS users_oidc_identity
 
 // Deleting a customer is a background job (servers, VPN, network, then the account)
 addColumn('users', 'deleting', 'INTEGER NOT NULL DEFAULT 0');
-// TekitUp: NULL until vm-creator offers a server, then '' until the student chooses its system
+// TekitUp: NULL until provision-fr-mlh1 offers a server, '' until the student chooses its system, then this system
+// until the server is there. 'full': there was no room for it, they may choose again.
 addColumn('users', 'os', 'TEXT');
 // TekitUp: the system a student asked to reinstall, until vm-creator has done it
 addColumn('vms', 'reinstall', 'TEXT');
 // TekitUp: the public SSH keys for the next system, one per line
 addColumn('users', 'ssh_keys', 'TEXT');
-// TekitUp: "cores MB GB" of the server of this person, NULL for the usual size
+// TekitUp: "cores MB GB" of the server that this person asked for
 addColumn('users', 'vm_size', 'TEXT');
-// TekitUp: how many servers this person may have
+// TekitUp: before the quotas, how many servers this person could have. Now it is max_servers.
 addColumn('users', 'vm_count', 'INTEGER NOT NULL DEFAULT 1');
 addColumn('users', 'deletion_error', 'TEXT');
 
@@ -252,6 +255,28 @@ db.exec(`
   CREATE UNIQUE INDEX IF NOT EXISTS vm_links_pair ON vm_links(min(asker, other), max(asker, other));
   CREATE TRIGGER IF NOT EXISTS vm_links_of_owner AFTER UPDATE OF user_id ON vms WHEN NEW.user_id IS NOT OLD.user_id
   BEGIN DELETE FROM vm_links WHERE NEW.vmid IN (asker, other); END;
+`);
+// TekitUp: what an owner asked for their server, until provision-fr-mlh1 has done it: to delete it, or its new
+// "cores MB GB". 'full': there was no room for this size.
+addColumn('vms', 'remove', 'INTEGER NOT NULL DEFAULT 0');
+const QUOTA = { servers: 2, cores: 4, memoryMb: 8192, diskGb: 80 }; // of a new account
+db.exec('BEGIN IMMEDIATE');
+if (addColumn('vms', 'resize', 'TEXT')) {
+  // The first start with quotas. Nobody has less than what an admin gave them before.
+  const give = db.prepare('UPDATE users SET max_servers = ?, max_cores = ?, max_memory_mb = ?, max_disk_gb = ? WHERE id = ?');
+  for (const u of db.prepare('SELECT id, vm_count, vm_size FROM users WHERE NOT can_create').all()) {
+    const [cores, memoryMb, diskGb] = (u.vm_size ?? '0 0 0').split(' ').map(Number);
+    give.run(Math.max(QUOTA.servers, u.vm_count), Math.max(QUOTA.cores, cores), Math.max(QUOTA.memoryMb, memoryMb), Math.max(QUOTA.diskGb, diskGb), u.id);
+  }
+  // The system of the server they have would now make a second one that nobody asked for.
+  db.exec('UPDATE users SET os = NULL WHERE (SELECT COUNT(*) FROM vms WHERE user_id = users.id) >= vm_count');
+}
+db.exec('COMMIT');
+db.exec(`
+  DROP TRIGGER IF EXISTS users_quota;
+  CREATE TRIGGER users_quota AFTER INSERT ON users WHEN NEW.max_servers = 0
+  BEGIN UPDATE users SET max_servers = ${QUOTA.servers}, max_cores = ${QUOTA.cores}, max_memory_mb = ${QUOTA.memoryMb}, max_disk_gb = ${QUOTA.diskGb}
+    WHERE id = NEW.id; END;
 `);
 addColumn('users', 'max_backups', 'INTEGER');               // per server; NULL = default from the settings
 db.exec(`

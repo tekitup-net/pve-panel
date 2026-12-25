@@ -115,7 +115,7 @@ $('#logout').addEventListener('click', async () => {
 
 // ---------- server list ----------------------------------------------------
 /** What the lists show of a server: they are drawn again when it changes. */
-const lookOf = (v) => `${v.state}/${v.status}/${v.progress}/${v.linkRequests}`;
+const lookOf = (v) => `${v.state}/${v.status}/${v.progress}/${v.linkRequests}/${v.resizing}`;
 
 function renderNotice() {
   $('#site-notice').textContent = state.account.notice ?? '';
@@ -170,6 +170,7 @@ $('#vm-list').addEventListener('click', (e) => {
 async function openHome() {
   state.view = 'overview';
   state.selected = null;
+  state.choosing = false;
   history.replaceState(null, '', location.pathname);
   renderList();
   renderHome();
@@ -230,17 +231,26 @@ function renderHome() {
   const own = state.vms.some((v) => !v.sharedBy);
   const lede = n && (own || !state.account.systems)
     ? `${n} server${n === 1 ? '' : 's'}, ${running} running.${
-      state.account.systems ? ' You can have one more: choose its system below.'
-      : own && state.account.system ? ` One more with ${state.account.system} is being created.` : ''}`
+      own && state.account.system ? ` One more with ${state.account.system} is being created.`
+      : own && state.account.full ? ' We had no room for the new one you asked for: try a smaller one, or contact us.' : ''}`
     : state.account.canCreate
       ? 'You have no servers yet. Create your first one; it is ready to use in a few minutes.'
-      : state.account.systems ? 'Your server is waiting for you. Choose its system.'
+      : state.account.systems ? 'Your server is waiting for you. Choose its system and its size.'
       : state.account.system ? `Your server with ${state.account.system} is being created. It appears here in a few minutes.`
       : 'You have no servers yet. When your provider adds one to your account, it appears here.';
 
   const typed = $('#choose-system'); // a redraw keeps what is in the form
-  const chosen = typed?.system.value;
-  const choose = state.account.systems ? `
+  const chosen = typed?.system?.value;
+  if (!own) state.usage = null; // such as after deleting the last one
+  const left = remaining();
+  const blocked = left.servers < 1 || left.cores < 1 || left.memoryMb < 2048 || left.diskGb < 32;
+  // With a server already, behind the button "New server".
+  const choose = !(own ? state.choosing : state.account.systems) ? '' : blocked || !state.account.systems ? `
+        <div class="pending" id="choose-system">
+          <p>${blocked ? 'Your quota is used.' : 'Getting ready…'}</p>
+          <p class="muted">${blocked ? 'Make one of your servers smaller, delete one you no longer need, or contact us if you need more.'
+            : 'This takes less than a minute. If it stays like this, contact us.'}</p>
+        </div>` : state.account.systems ? `
         <form class="create-form" id="choose-system">
           <fieldset>
             <legend>System</legend>
@@ -251,7 +261,25 @@ function renderHome() {
               </label>`).join('')}
             </div>
             <p class="muted">Changing it later erases the server. Not sure? Keep Ubuntu.</p>
-            ${sshKeysField(typed?.sshKeys.value)}
+          </fieldset>
+          <fieldset>
+            <legend>Size</legend>
+            <p class="muted">Left in your quota: ${left.servers} of ${state.account.limits.servers} servers, ${left.cores} CPU cores,
+              ${gbOf(left.memoryMb)} memory, ${left.diskGb} GB disk. You can change the size later, but a disk never gets smaller.</p>
+            ${state.account.full ? '<p class="form-error" role="alert">We have no room left for the server you asked for. Try a smaller one, or contact us.</p>' : ''}
+            <div class="grid-3">
+              <label>CPU cores
+                <input name="cores" type="number" min="1" max="${Math.min(16, left.cores)}" value="${esc(typed?.cores?.value ?? Math.min(2, left.cores))}" required></label>
+              <label>Memory
+                <select name="memoryMb">${MEMORY_STEPS_MB.filter((m) => m >= 2048 && m <= Math.min(65536, left.memoryMb)).map((m) =>
+                  `<option value="${m}" ${m === Number(typed?.memoryMb?.value ?? Math.min(4096, left.memoryMb)) ? 'selected' : ''}>${gbOf(m)}</option>`).join('')}</select></label>
+              <label>Disk (GB)
+                <input name="diskGb" type="number" min="32" max="${Math.min(500, left.diskGb)}" value="${esc(typed?.diskGb?.value ?? 32)}" required></label>
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend>Sign-in</legend>
+            ${sshKeysField(typed?.sshKeys?.value)}
             <div><button class="btn primary">Create my server</button></div>
           </fieldset>
         </form>` : '';
@@ -263,15 +291,15 @@ function renderHome() {
           <h1>Overview</h1>
           <p class="lede">${lede}</p>
         </div>
+        ${own && state.account.room && !state.account.system && !state.choosing ? `<button class="btn primary" data-new-server>${icon('plus')}<span>New server</span></button>` : ''}
         ${state.account.canCreate ? `<button class="btn primary" data-open-create>${icon('plus')}<span>New server</span></button>` : ''}
       </header>
-      ${own ? '' : choose}
+      ${choose}
       ${n ? `
         <section class="server-list">
           <h2 class="h2">${icon('server', { size: 18, cls: 'head-icon' })}Servers</h2>
           <ul class="rows">${state.vms.map(serverRow).join('')}</ul>
         </section>` : ''}
-      ${own ? choose : ''}
     </div>`;
 
   const animate = !state.mapAnimated;
@@ -327,7 +355,11 @@ $('#detail').addEventListener('submit', async (e) => {
   const button = e.target.querySelector('button');
   button.disabled = true;
   try {
-    await api('/api/system', { method: 'POST', body: { system: e.target.system.value, sshKeys: e.target.sshKeys.value } });
+    const { system, sshKeys, cores, memoryMb, diskGb } = e.target;
+    await api('/api/system', { method: 'POST', body: {
+      system: system.value, sshKeys: sshKeys.value, cores: Number(cores.value), memoryMb: Number(memoryMb.value), diskGb: Number(diskGb.value),
+    } });
+    state.choosing = false;
   } catch (ex) {
     fail(ex);
     button.disabled = false;
@@ -482,8 +514,13 @@ function renderOverview(body) {
           panel; a restart inside the server isn't enough.</p>
         <button class="btn" data-power="reboot">${icon('restart')}<span>Restart now</span></button>
       </div>` : ''}
-    ${vm.resizable && state.account.canCreate ? `
-      <div class="row size-row"><button class="btn" data-resize>${icon('server')}<span>Change size…</span></button></div>` : ''}
+    ${vm.resizing ? `<p class="progress-step size-row"><span class="spinner" aria-hidden="true"></span>Changing the size…</p>` : ''}
+    ${vm.sizeRefused ? '<div class="notice warn size-pending"><p>We have no room left for the size you asked for. Try a smaller one, or contact us.</p></div>' : ''}
+    ${vm.sharedBy ? '' : `
+      <div class="row size-row">
+        ${vm.resizable && !vm.resizing && (state.account.canCreate || vm.systems) ? `<button class="btn" data-resize>${icon('server')}<span>Change size…</span></button>` : ''}
+        <button class="btn" data-rename>Rename…</button>
+      </div>`}
 
     <div class="section-head">
       <h2>${icon('chart', { size: 18, cls: 'head-icon' })}Usage</h2>
@@ -1014,14 +1051,43 @@ $('#detail').addEventListener('submit', (e) => {
 // ---------- create a server --------------------------------------------------
 const MEMORY_STEPS_MB = [512, 1024, 2048, 3072, 4096, 6144, 8192, 12288, 16384, 24576, 32768, 49152, 65536, 98304, 131072];
 
+const gbOf = (mb) => `${+(mb / 1024).toFixed(1)} GB`;
+
+/** TekitUp: how much of the quota is used. The page does not ask for it all the time, see /api/quota. */
+async function loadUsage() {
+  const quota = await api('/api/quota');
+  state.usage = quota.usage;
+  Object.assign(state.account, quota);
+}
+
 function remaining() {
-  const { limits, usage } = state.account;
+  const limits = state.account.limits ?? { servers: 0, cores: 0, memoryMb: 0, diskGb: 0 };
+  const usage = state.account.usage ?? state.usage ?? { servers: 0, cores: 0, memoryMb: 0, diskGb: 0 };
   return {
     servers: limits.servers - usage.servers,
     cores: limits.cores - usage.cores,
     memoryMb: limits.memoryMb - usage.memoryMb,
     diskGb: limits.diskGb - usage.diskGb,
   };
+}
+
+async function newServer() {
+  try {
+    await loadUsage();
+    state.choosing = true;
+    renderHome();
+    $('#choose-system')?.querySelector('input')?.focus();
+  } catch (err) { fail(err); }
+}
+
+async function renameServer(vm) {
+  const name = await promptText('Name of this server', { value: vm.name, hint: 'Only in this panel. Empty: its usual name.' });
+  if (name === null) return;
+  try {
+    await api(`/api/vms/${vm.vmid}`, { method: 'PATCH', body: { name } });
+    await loadList();
+    await loadDetail();
+  } catch (err) { fail(err); }
 }
 
 async function openCreate() {
@@ -1584,6 +1650,7 @@ async function openResize() {
   $('#detail').innerHTML = '<div class="detail-inner"><p class="muted">Loading…</p></div>';
   try {
     state.account = await api('/api/account'); // fresh plan usage
+    await loadUsage();
     if (state.view === 'resize') renderResize(vm);
   } catch (err) { fail(err); }
 }
@@ -1603,7 +1670,12 @@ function renderResize(vm) {
     memoryMb: limits.memoryMb - usage.memoryMb + cur.memoryMb,
     diskGb: limits.diskGb - usage.diskGb + cur.diskGb,
   };
-  const minMem = windows ? 2048 : 512;
+  if (vm.systems) { // made by provision-fr-mlh1, with its maximum
+    max.cores = Math.min(max.cores, 16);
+    max.memoryMb = Math.min(max.memoryMb, 65536);
+    max.diskGb = Math.min(max.diskGb, 500);
+  }
+  const minMem = windows || vm.systems ? 2048 : 512;
   const steps = [...new Set([...MEMORY_STEPS_MB, cur.memoryMb])].sort((a, b) => a - b)
     .filter((m) => m >= Math.min(minMem, cur.memoryMb) && m <= Math.max(max.memoryMb, cur.memoryMb));
   const running = vm.status === 'running';
@@ -1613,7 +1685,7 @@ function renderResize(vm) {
       <button class="link-btn" data-back-to-server>${icon('back', { size: 16 })}<span>${esc(vm.name)}</span></button>
       <div class="detail-head"><div><h1>Change size of ${esc(vm.name)}</h1>
         <p class="muted plan-line">Now: ${cur.cores} ${cur.cores === 1 ? 'core' : 'cores'}, ${gb(cur.memoryMb)} memory, ${cur.diskGb} GB disk.
-          Your plan allows this server up to ${max.cores} cores, ${gb(max.memoryMb)} memory and ${max.diskGb} GB disk.</p>
+          Your quota allows this server up to ${Math.max(max.cores, cur.cores)} cores, ${gb(Math.max(max.memoryMb, cur.memoryMb))} memory and ${Math.max(max.diskGb, cur.diskGb)} GB disk.</p>
       </div></div>
       <form id="resize-form" class="create-form" novalidate>
         <fieldset>
@@ -1633,7 +1705,8 @@ function renderResize(vm) {
               <span class="hint">Can only grow; this can't be undone.</span>
             </label>
           </div>
-          ${running ? `
+          ${running && vm.systems ? `<p class="muted small">Nothing is erased. The new CPU and memory wait until you restart the server
+            in this panel, when you want.</p>` : running ? `
             <label class="check">
               <input type="checkbox" name="restart" checked>
               <span>Restart the server now
@@ -1674,7 +1747,7 @@ async function submitResize(form) {
   try {
     const vmid = state.detail.vmid;
     const r = await api(`/api/vms/${vmid}/resize`, { method: 'POST', body });
-    const notes = [r.restartTask ? 'Restarting to apply the new size.' : r.pendingRestart ? 'CPU and memory take effect at the next restart from the panel.' : 'Size changed.'];
+    const notes = [r.asked ? 'Changing the size. This takes about a minute.' : r.restartTask ? 'Restarting to apply the new size.' : r.pendingRestart ? 'CPU and memory take effect at the next restart from the panel.' : 'Size changed.'];
     let kind;
     if (r.windowsDisk === 'extended') notes.push('Drive C: was extended.');
     if (r.windowsDisk === 'blocked') { notes.push("Windows can't extend drive C: because another partition (usually Recovery) sits behind it. Extend it in Disk Management after moving that partition."); kind = 'warn'; }
@@ -2068,6 +2141,8 @@ $('#detail').addEventListener('click', (e) => {
   const t = e.target.closest('button');
   if (!t) return;
   if (t.hasAttribute('data-open-create')) openCreate();
+  if (t.hasAttribute('data-new-server')) newServer();
+  if (t.hasAttribute('data-rename')) renameServer(state.detail);
   if (t.hasAttribute('data-cancel-create')) openHome();
   if (t.hasAttribute('data-generate')) {
     const input = t.closest('form').password;
@@ -2182,7 +2257,7 @@ async function startApp(me) {
 
     const before = new Map(state.vms.map((v) => [v.vmid, lookOf(v)]));
     await loadList().catch(() => {});
-    const offer = () => `${!!state.account.systems}/${state.account.system}`;
+    const offer = () => `${!!state.account.systems}/${state.account.system}/${state.account.room}/${state.account.full}`;
     const offered = offer();
     state.account = await api('/api/account').catch(() => state.account);
     renderNotice();

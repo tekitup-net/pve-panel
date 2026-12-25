@@ -46,8 +46,10 @@ test('the owner can control the server and take snapshots', async () => {
   await waitFor(async () => (await lena.get('/api/vms/101/snapshots')).json?.some((s) => s.name === 'before_update'), { what: 'snapshot' });
 });
 
-test('servers assigned by the admin cannot be deleted, reinstalled or resized by the customer', async () => {
-  assert.equal((await lena.del('/api/vms/101')).status, 403);
+test('the panel itself never reinstalls or resizes a server assigned by the admin', async () => {
+  const before = JSON.stringify(stack.mock.vms.get(101).cfg);
   assert.equal((await lena.post('/api/vms/101/reinstall', { templateId: 9000, username: 'ops', password: 'a-long-password-1' })).status, 403);
-  assert.equal((await lena.post('/api/vms/101/resize', { cores: 4 })).status, 403);
+  // TekitUp: only noted for provision-fr-mlh1, see quota.test.mjs.
+  assert.deepEqual((await lena.post('/api/vms/101/resize', { cores: 4 })).json, { asked: true });
+  assert.equal(JSON.stringify(stack.mock.vms.get(101).cfg), before);
 });

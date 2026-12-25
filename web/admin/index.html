@@ -69,23 +69,9 @@
   <dialog id="limits">
     <form method="dialog" id="limits-form" class="limits-form">
       <h2 id="limits-title" class="h2"></h2>
-      <h3 class="small-head">Servers we make for them</h3>
-      <label>Number of servers <input name="vmCount" type="number" min="1" max="5" required>
-        <span class="hint">They choose the system of each one in the panel. A smaller number deletes nothing.</span></label>
-      <h3 class="small-head">Size of their next server</h3>
-      <div class="grid-3">
-        <label>CPU cores <input name="vmCores" type="number" min="1" max="16" placeholder="2"></label>
-        <label>Memory (GB) <input name="vmMemoryGb" type="number" min="2" max="64" placeholder="4"></label>
-        <label>Disk (GB) <input name="vmDiskGb" type="number" min="20" max="500" placeholder="32"></label>
-      </div>
-      <p class="muted small">Empty: 2 cores, 4 GB, 32 GB. The servers they already have keep their size, also after a reinstall. To change one: Proxmox, Hardware.</p>
-      <h3 class="small-head">Self-service</h3>
-      <label class="check">
-        <input type="checkbox" name="canCreate">
-        <span>Can create servers
-          <span class="muted">Lets this customer create and delete their own servers from the offered templates, within the limits below. The limits count all their servers, including ones you assigned.</span>
-        </span>
-      </label>
+      <h3 class="small-head">Quota</h3>
+      <p class="muted small">For all their servers together. They choose the size of each one in the panel. A smaller quota
+        changes nothing to the servers they have. We make at most 5 servers for a person, of 16 cores, 64 GB and 500 GB of disk each.</p>
       <div class="grid-2">
         <label>Servers <input name="maxServers" type="number" min="0" max="1000" required></label>
         <label>CPU cores <input name="maxCores" type="number" min="0" max="10000" required></label>
@@ -93,6 +79,13 @@
         <label>Disk (GB) <input name="maxDiskGb" type="number" min="0" required></label>
       </div>
       <p id="limits-usage" class="muted small"></p>
+      <h3 class="small-head">Self-service</h3>
+      <label class="check">
+        <input type="checkbox" name="canCreate">
+        <span>Can use the offered templates
+          <span class="muted">Not needed for the servers we make. The panel then creates and deletes servers itself, from the offered templates, within this quota.</span>
+        </span>
+      </label>
       <h3 class="small-head">Backups</h3>
       <label>Backups per server <input name="maxBackups" type="number" min="0" max="100" placeholder="Default from Settings">
         <span class="hint">Empty: the default under Settings, Backups. 0: no backups for this customer.</span></label>

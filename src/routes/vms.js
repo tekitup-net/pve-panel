@@ -47,19 +47,51 @@ const insertTask = db.prepare(
 );
 const findTask = db.prepare('SELECT * FROM tasks WHERE upid = ? AND user_id = ?');
 
-// TekitUp: the student chooses, vm-creator makes the server. The same names are in its provision.py.
+// TekitUp: the student chooses, provision-fr-mlh1 makes the server. The same names are in its provision.py.
 const SYSTEMS = { 'ubuntu-26.04': 'Ubuntu 26.04 LTS', 'debian-13': 'Debian 13', 'almalinux-10': 'AlmaLinux 10' };
-const systemOf = db.prepare(`SELECT os, ssh_keys, (SELECT COUNT(*) FROM vms WHERE user_id = users.id) < vm_count AS room
+const systemOf = db.prepare(`SELECT os, ssh_keys, (SELECT COUNT(*) FROM vms WHERE user_id = users.id) < max_servers AS room
   FROM users WHERE id = ?`);
 const saveKeys = db.prepare('UPDATE users SET ssh_keys = ? WHERE id = ?');
-const chooseSystem = db.prepare("UPDATE users SET os = ? WHERE id = ? AND os = ''");
+// One change of size at a time for each person, a new server or a new size: the quota does not see what is only asked.
+const RESIZING = "(resize IS NOT NULL AND resize != 'full')";
+const CREATING = `(os IS NOT NULL AND os NOT IN ('', 'full') AND (SELECT COUNT(*) FROM vms WHERE user_id = users.id) < max_servers)`;
+const chooseSystem = db.prepare(`UPDATE users SET os = ?, vm_size = ? WHERE id = ? AND os IN ('', 'full')
+  AND (SELECT COUNT(*) FROM vms WHERE user_id = users.id) < max_servers
+  AND NOT EXISTS (SELECT 1 FROM vms WHERE user_id = users.id AND ${RESIZING})`);
+const askResize = db.prepare(`UPDATE vms SET resize = ?1 WHERE vmid = ?2 AND reinstall IS NULL AND NOT remove
+  AND NOT EXISTS (SELECT 1 FROM vms o WHERE o.user_id = vms.user_id AND ${RESIZING.replaceAll('resize', 'o.resize')})
+  AND NOT EXISTS (SELECT 1 FROM users WHERE id = vms.user_id AND ${CREATING})`);
+const askRemove = db.prepare('UPDATE vms SET remove = 1, resize = NULL WHERE vmid = ? AND reinstall IS NULL');
+const rename = db.prepare('UPDATE vms SET label = ? WHERE vmid = ?');
 const askReinstall = db.prepare('UPDATE vms SET reinstall = ? WHERE vmid = ? AND reinstall IS NULL');
+// The same maximum as provision-fr-mlh1. A new disk has at least 32 GB: a reinstall never makes a smaller one.
+const SIZE = {
+  cores: { type: 'integer', minimum: 1, maximum: 16 },
+  memoryMb: { type: 'integer', minimum: 2048, maximum: 65536 },
+  diskGb: { type: 'integer', minimum: 32, maximum: 500 },
+};
 const SYSTEM_BODY = {
   type: 'object',
   required: ['system'],
   additionalProperties: false,
   properties: { system: { type: 'string', enum: Object.keys(SYSTEMS) }, sshKeys: { type: 'string', maxLength: 8000 } },
 };
+const NEW_SERVER_BODY = {
+  ...SYSTEM_BODY,
+  required: ['system', ...Object.keys(SIZE)],
+  properties: { ...SYSTEM_BODY.properties, ...SIZE },
+};
+
+const conflict = (message) => Object.assign(new Error(message), { statusCode: 409 });
+
+/** TekitUp: refuse a new server, or a new size for one that has the size "now", when it is more than the quota. */
+async function checkQuota(account, size, now = { cores: 0, memoryMb: 0, diskGb: 0 }) {
+  const [limits, usage] = [limitsOf(account), await usageOf(account.id)];
+  const names = { cores: 'CPU cores', memoryMb: 'memory', diskGb: 'disk' };
+  // Someone who has more than their quota may still make a server smaller.
+  const over = Object.keys(names).filter((k) => size[k] > now[k] && usage[k] - now[k] + size[k] > limits[k]);
+  if (over.length) throw conflict(`This is more than your quota: ${over.map((k) => names[k]).join(', ')}`);
+}
 
 /**
  * TekitUp: the public keys of a student, one per line. A key cut short would only fail later, in Proxmox.
@@ -133,10 +165,10 @@ function vmidOf(req) {
 
 async function readyGuest(row) {
   if (!row) throw notFound();
-  if (row.state !== 'ready' || row.reinstall || row.setup) {
+  if (row.state !== 'ready' || row.reinstall || row.setup || row.remove) {
     const err = new Error(row.state === 'creating' || row.reinstall || row.setup
       ? 'This server is still being set up'
-      : row.state === 'deleting' ? 'This server is being deleted' : 'This server could not be set up');
+      : row.state === 'deleting' || row.remove ? 'This server is being deleted' : 'This server could not be set up');
     err.statusCode = 409;
     throw err;
   }
@@ -196,7 +228,8 @@ function summarize(row, guest) {
     distro: DISTRO.test(row.ostype) ? row.ostype : null,
     vmid: row.vmid,
     type: row.type,
-    state: row.reinstall || row.setup ? 'creating' : row.state,
+    state: row.remove ? 'deleting' : row.reinstall || row.setup ? 'creating' : row.state,
+    resizing: !!row.resize && row.resize !== 'full',
     sharedBy: row.owner_email ?? null,
     linkRequests: row.owner_email ? 0 : linkRequests.get(row.vmid).n,
     error: row.state === 'failed' ? row.error : null,
@@ -235,6 +268,33 @@ async function guestIps(path) {
   }
 }
 
+/** TekitUp: a server that provision-fr-mlh1 can change, with its configuration. */
+async function ourServer(req) {
+  await clusterGuests(true); // not a server that was stopped a few seconds ago and runs again
+  const { row, guest, path } = await ownedGuest(req);
+  const cfg = await pve.get(`${path}/config`);
+  if (isCustom(cfg) || guest.type !== 'qemu') throw conflict('This server was made for you by hand. Ask us to change it.');
+  return { row, cfg, status: guest.status };
+}
+
+async function askForSize(req) {
+  const { row, cfg } = await ourServer(req);
+  const now = {
+    cores: (Number(cfg.cores) || 1) * (Number(cfg.sockets) || 1),
+    memoryMb: Number(cfg.memory) || 512,
+    diskGb: Math.ceil(diskSizeGb(cfg[bootDiskKey(cfg)]) || 0),
+  };
+  const next = Object.fromEntries(Object.keys(now).map((k) => [k, req.body[k] ?? now[k]]));
+  for (const [k, { minimum, maximum }] of Object.entries(SIZE)) {
+    if (next[k] !== now[k] && (next[k] < minimum || next[k] > maximum)) throw conflict('A server has 1 to 16 CPU cores, 2 to 64 GB of memory, and 32 to 500 GB of disk');
+  }
+  if (next.diskGb < now.diskGb) throw conflict(`Disks can only grow; this one has ${now.diskGb} GB`);
+  await checkQuota(req.account, next, now);
+  if (!askResize.run(Object.values(next).join(' '), row.vmid).changes) throw conflict('Another change is not finished yet. Try again in a few minutes.');
+  audit(req, row.vmid, 'size_asked', { before: now, after: next });
+  return { asked: true };
+}
+
 export default async function vmRoutes(app) {
   app.addHook('preHandler', app.authenticate);
 
@@ -270,7 +330,7 @@ export default async function vmRoutes(app) {
     const panelVersion = config.showVersionToCustomers ? versionInfo.version : null;
     const backups = backupsAvailableFor(a.id);
     const { os, ssh_keys: sshKeys, room } = systemOf.get(a.id);
-    const choice = { systems: room && os === '' ? SYSTEMS : null, system: (room && SYSTEMS[os]) || null, sshKeys: sshKeys ?? '', notice: currentNotice() };
+    const choice = { systems: room && (os === '' || os === 'full') ? SYSTEMS : null, system: (room && SYSTEMS[os]) || null, room: !!room, full: os === 'full', limits: limitsOf(a), sshKeys: sshKeys ?? '', notice: currentNotice() };
     if (!a.can_create) return { canCreate: false, network, vpn, tailscale, panelVersion, backups, ...choice };
     return {
       canCreate: true,
@@ -286,15 +346,20 @@ export default async function vmRoutes(app) {
     };
   });
 
+  // Not in /api/account, which each open page asks for all the time: this reads the configuration of each server.
+  app.get('/api/quota', async (req) => ({ limits: limitsOf(req.account), usage: await usageOf(req.account.id) }));
+
   app.post('/api/system', {
-    schema: { body: SYSTEM_BODY },
+    schema: { body: NEW_SERVER_BODY },
   }, async (req, reply) => {
+    const { system, cores, memoryMb, diskGb } = req.body;
     const keys = publicKeys(req.body.sshKeys ?? '');
-    if (!chooseSystem.run(req.body.system, req.account.id).changes) {
-      return reply.code(409).send({ error: 'There is nothing to choose, or it is already done' });
+    await checkQuota(req.account, { cores, memoryMb, diskGb });
+    if (!chooseSystem.run(system, `${cores} ${memoryMb} ${diskGb}`, req.account.id).changes) {
+      throw conflict('You have all the servers of your quota, or another change is not finished yet');
     }
     saveKeys.run(keys, req.account.id);
-    audit(req, null, 'system_chosen', { system: req.body.system });
+    audit(req, null, 'system_chosen', { system, cores, memoryMb, diskGb });
     return reply.code(202).send({ system: SYSTEMS[req.body.system] });
   });
 
@@ -423,6 +488,7 @@ export default async function vmRoutes(app) {
     const vmid = Number(req.params.vmid);
     const row = Number.isInteger(vmid) ? ownedByUser.get(vmid, req.account.id) : null;
     if (!row) throw notFound();
+    if (!row.created_by_customer) return askForSize(req);
     return resizeServer(req, row, req.body);
   });
 
@@ -433,7 +499,11 @@ export default async function vmRoutes(app) {
     const row = Number.isInteger(vmid) ? ownedByUser.get(vmid, req.account.id) : null;
     if (!row) throw notFound();
     if (!row.created_by_customer) {
-      return reply.code(403).send({ error: 'This server was set up for you by your provider. Contact support to cancel it.' });
+      const { status } = await ourServer(req);
+      if (status !== 'stopped') throw conflict('Shut down the server before deleting it');
+      if (!askRemove.run(row.vmid).changes) throw conflict('Wait until the current operation has finished');
+      audit(req, row.vmid, 'delete_asked');
+      return reply.code(202).send({ removed: false });
     }
     if (row.state === 'creating' || row.state === 'deleting') {
       return reply.code(409).send({ error: 'Wait until the current operation has finished' });
@@ -596,10 +666,25 @@ export default async function vmRoutes(app) {
       members: row.owner_email ? null : membersOf.all(row.vmid).map((m) => m.email),
       links: row.owner_email ? null : linksOf(row.vmid),
       pendingSize,
-      resizable: !!row.created_by_customer && !row.owner_email,
+      resizable: !row.owner_email && (!!row.created_by_customer || !isCustom(cfg)),
+      deletable: !row.owner_email && (!!row.created_by_customer || !isCustom(cfg)),
+      sizeRefused: row.resize === 'full',
       netin: status.netin ?? 0,
       netout: status.netout ?? 0,
     };
+  });
+
+  // TekitUp: the name in the panel only. provision-fr-mlh1 knows the server by its name in Proxmox.
+  app.patch('/api/vms/:vmid', {
+    schema: {
+      body: { type: 'object', required: ['name'], additionalProperties: false, properties: { name: { type: 'string', maxLength: 40 } } },
+    },
+  }, async (req) => {
+    const { row } = await ownedGuest(req);
+    const name = req.body.name.replace(/\s+/g, ' ').trim();
+    rename.run(name || null, row.vmid);
+    audit(req, row.vmid, 'server_renamed', { name });
+    return { name };
   });
 
   // TekitUp: share a server with someone else

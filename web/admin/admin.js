@@ -58,6 +58,9 @@ const ACTION_LABELS = {
   admin_backup_limit: 'Changed backup limit',
   admin_vm_size: 'Changed size of the next server',
   admin_vm_count: 'Changed number of servers',
+  size_asked: 'Asked to change the size of a server',
+  delete_asked: 'Asked to delete a server',
+  server_renamed: 'Renamed a server',
   backup_create: 'Started a backup',
   backup_created: 'Backup made',
   backup_failed: 'Backup failed',
@@ -444,8 +447,7 @@ export function createAdmin({ root, api, toast, fail, confirmAction, promptText,
                   : u.totpRequired ? '<span class="pill pill-busy" title="Set up at the next sign-in">Required</span>'
                   : '<span class="pill">Off</span>'}</td>
                 <td>${u.servers ? `<button class="linklike" data-show-servers="${esc(u.email)}">${u.servers}</button>` : '0'}${
-                  u.vmCount > 1 ? ` <span class="muted small">of ${u.vmCount}</span>` : ''}${
-                  u.vmSize ? ` <span class="muted small">(next: ${u.vmSize.cores} cores, ${u.vmSize.memoryGb} GB, ${u.vmSize.diskGb} GB disk)</span>` : ''}</td>
+                  u.isAdmin ? '' : ` <span class="muted small" title="${u.maxCores} cores, ${gb(u.maxMemoryMb)}, ${u.maxDiskGb} GB disk">of ${u.maxServers}</span>`}</td>
                 <td>${u.canCreate
                   ? `Yes <span class="muted small">(up to ${u.maxServers} servers, ${u.maxCores} cores, ${gb(u.maxMemoryMb)}, ${u.maxDiskGb} GB disk)</span>`
                   : '<span class="muted">No</span>'}</td>
@@ -643,18 +645,12 @@ export function createAdmin({ root, api, toast, fail, confirmAction, promptText,
     };
     form.expiryMode.onchange = showRule;
     showRule();
-    // Sensible starting values the first time self-service is switched on
-    const fresh = !user.canCreate && !user.maxServers && !user.maxCores;
     form.canCreate.checked = user.canCreate;
-    form.maxServers.value = fresh ? 2 : user.maxServers;
-    form.maxCores.value = fresh ? 4 : user.maxCores;
-    form.maxMemoryGb.value = fresh ? 8 : +(user.maxMemoryMb / 1024).toFixed(1);
-    form.maxDiskGb.value = fresh ? 100 : user.maxDiskGb;
+    form.maxServers.value = user.maxServers;
+    form.maxCores.value = user.maxCores;
+    form.maxMemoryGb.value = +(user.maxMemoryMb / 1024).toFixed(1);
+    form.maxDiskGb.value = user.maxDiskGb;
     form.maxBackups.value = user.maxBackups ?? '';
-    form.vmCount.value = user.vmCount;
-    form.vmCores.value = user.vmSize?.cores ?? '';
-    form.vmMemoryGb.value = user.vmSize?.memoryGb ?? '';
-    form.vmDiskGb.value = user.vmSize?.diskGb ?? '';
     const u = user.usage;
     document.getElementById('limits-usage').textContent = u
       ? `In use now: ${u.servers} servers, ${u.cores} cores, ${gb(u.memoryMb)} memory, ${u.diskGb} GB disk.`
@@ -678,10 +674,6 @@ export function createAdmin({ root, api, toast, fail, confirmAction, promptText,
               ...(form.expiryMode.value === 'after_creation' ? { expiryDays: Number(form.expiryDays.value) } : {}),
               ...(form.expiryMode.value === 'fixed_date' ? { expiryDate: form.expiryDate.value } : {}),
               expirySelfExtend: form.expirySelfExtend.checked,
-              vmCount: Number(form.vmCount.value),
-              vmSize: form.vmCores.value || form.vmMemoryGb.value || form.vmDiskGb.value
-                ? { cores: Number(form.vmCores.value || 2), memoryGb: Number(form.vmMemoryGb.value || 4), diskGb: Number(form.vmDiskGb.value || 32) }
-                : null,
               maxBackups: form.maxBackups.value === '' ? null : Number(form.maxBackups.value),
             },
           });

@@ -1,0 +1,146 @@
+// TekitUp: each person has a quota, and asks for new servers, new sizes and deletions. provision-fr-mlh1 does them.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { DatabaseSync } from 'node:sqlite';
+import { startStack } from '../support/stack.mjs';
+
+let stack;
+let lena;
+let tom;
+let admin;
+let db;
+const one = (sql, ...values) => ({ ...db.prepare(sql).get(...values) });
+const user = (who) => one('SELECT os, vm_size FROM users WHERE id = ?', who.userId);
+const row = (vmid) => one('SELECT resize, remove FROM vms WHERE vmid = ?', vmid);
+const small = { system: 'debian-13', cores: 2, memoryMb: 4096, diskGb: 32 };
+const create = async (who, size) => (await who.post('/api/system', { ...small, ...size })).status;
+const resize = async (who, vmid, size) => (await who.post(`/api/vms/${vmid}/resize`, size)).status;
+
+before(async () => {
+  stack = await startStack();
+  [lena, tom] = [await stack.customerWith('lena@example.com'), await stack.customerWith('tom@example.com')];
+  admin = await stack.adminSession();
+  db = new DatabaseSync(path.join(stack.dir, 'panel.db'));
+  for (const vmid of [101, 102]) {
+    stack.mock.vms.get(vmid).cfg = { cores: 2, sockets: 1, memory: 4096, ostype: 'l26', boot: 'order=virtio0', virtio0: `proxmox-storage:${vmid}/a.qcow2,size=32G` };
+  }
+});
+after(async () => { db?.close(); await stack?.stop(); });
+
+test('a new account has the usual quota, and an admin changes it', async () => {
+  const usual = { servers: 2, cores: 4, memoryMb: 8192, diskGb: 80 };
+  assert.deepEqual((await lena.get('/api/account')).json.limits, usual);
+  assert.deepEqual((await lena.get('/api/quota')).json, { limits: usual, usage: { servers: 0, cores: 0, memoryMb: 0, diskGb: 0 } });
+  await admin.patch(`/api/admin/users/${tom.userId}`, { maxServers: 1, maxCores: 8 });
+  assert.deepEqual((await tom.get('/api/quota')).json.limits, { ...usual, servers: 1, cores: 8 });
+});
+
+test('a new server: only when it is offered, once, and inside the quota', async () => {
+  assert.equal(await create(lena), 409, 'not offered yet');
+  db.exec(`UPDATE users SET os = '' WHERE id = ${lena.userId}`);
+  for (const wrong of [{ cores: 5 }, { memoryMb: 12288 }, { diskGb: 81 }]) assert.equal(await create(lena, wrong), 409, JSON.stringify(wrong));
+  for (const wrong of [{ cores: 0 }, { cores: 1.5 }, { memoryMb: 1024 }, { diskGb: 31 }, { diskGb: '40 1' }, { cores: undefined }, { system: 'windows' }]) {
+    assert.equal(await create(lena, wrong), 400, JSON.stringify(wrong));
+  }
+  assert.deepEqual(user(lena), { os: '', vm_size: null });
+  assert.equal(await create(lena, { cores: 3 }), 202);
+  assert.deepEqual(user(lena), { os: 'debian-13', vm_size: '3 4096 32' });
+  assert.equal(await create(lena), 409, 'one at a time');
+
+  // It is there: the next one only has what is left.
+  await admin.put('/api/admin/vms/101', { userId: lena.userId });
+  db.exec(`UPDATE users SET os = '' WHERE id = ${lena.userId}`);
+  assert.equal((await lena.get('/api/quota')).json.usage.cores, 2);
+  assert.equal(await create(lena, { cores: 3 }), 409);
+  // There was no room for it: they are told, and may choose again.
+  db.exec(`UPDATE users SET os = 'full' WHERE id = ${lena.userId}`);
+  const { full, systems, system } = (await lena.get('/api/account')).json;
+  assert.deepEqual([full, !!systems, system], [true, true, null]);
+  assert.equal(await create(lena), 202);
+
+  await admin.put('/api/admin/vms/102', { userId: tom.userId });
+  db.exec(`UPDATE users SET os = '' WHERE id = ${tom.userId}`);
+  assert.equal(await create(tom), 409, 'their only server is there');
+  assert.equal((await tom.get('/api/account')).json.systems, null);
+});
+
+test('a new size: inside the quota, a disk only grows, and one change at a time', async () => {
+  assert.equal(await resize(lena, 101, { cores: 1 }), 409, 'a new server is on its way');
+  db.exec(`UPDATE users SET os = NULL WHERE id = ${lena.userId}`);
+  assert.equal(await resize(tom, 101, { cores: 1 }), 404);
+  for (const wrong of [{ cores: 5 }, { memoryMb: 1024 }, { memoryMb: 10240 }, { diskGb: 31 }, { diskGb: 81 }]) {
+    assert.equal(await resize(lena, 101, wrong), 409, JSON.stringify(wrong));
+  }
+  assert.equal(row(101).resize, null);
+  assert.equal(await resize(lena, 101, { cores: 4, diskGb: 80 }), 200);
+  assert.equal(row(101).resize, '4 4096 80');
+  assert.equal((await lena.get('/api/vms')).json[0].resizing, true);
+  assert.equal(await resize(lena, 101, { cores: 1 }), 409);
+  db.exec(`UPDATE users SET os = '' WHERE id = ${lena.userId}`);
+  assert.equal(await create(lena), 409, 'the quota does not count the new size yet');
+  db.exec("UPDATE vms SET resize = 'full'");
+  assert.equal((await lena.get('/api/vms/101')).json.sizeRefused, true);
+  assert.equal(await resize(lena, 101, { memoryMb: 2048 }), 200);
+
+  // Someone who has more than their quota may give some back.
+  db.exec('UPDATE vms SET resize = NULL');
+  Object.assign(stack.mock.vms.get(101).cfg, { cores: 10, memory: 32768 });
+  assert.equal(await resize(lena, 101, { cores: 8 }), 200);
+  db.exec('UPDATE vms SET resize = NULL');
+  assert.equal(await resize(lena, 101, { cores: 8, diskGb: 81 }), 409);
+  Object.assign(stack.mock.vms.get(101).cfg, { cores: 2, memory: 4096 });
+});
+
+test('the owner renames and deletes, someone it is shared with does not', async () => {
+  await lena.post('/api/vms/101/members', { email: 'tom@example.com' });
+  const shared = (await tom.get('/api/vms/101')).json;
+  assert.deepEqual([shared.deletable, shared.resizable], [false, false]);
+  assert.equal((await tom.patch('/api/vms/101', { name: 'x' })).status, 404);
+  assert.equal((await tom.del('/api/vms/101')).status, 404);
+
+  assert.equal((await lena.patch('/api/vms/101', { name: '  k3s   server ' })).json.name, 'k3s server');
+  assert.equal((await lena.get('/api/vms')).json[0].name, 'k3s server');
+  await lena.patch('/api/vms/101', { name: '' });
+  assert.notEqual((await lena.get('/api/vms')).json[0].name, '');
+
+  const vm = stack.mock.vms.get(101);
+  vm.status = 'running';
+  assert.equal((await lena.del('/api/vms/101')).status, 409);
+  vm.status = 'stopped';
+  vm.cfg.tags = 'cust';
+  assert.equal((await lena.del('/api/vms/101')).status, 409, 'made by hand');
+  assert.equal(await resize(lena, 101, { cores: 1 }), 409, 'made by hand');
+  vm.cfg.tags = '';
+  assert.equal(row(101).remove, 0);
+  assert.equal((await lena.del('/api/vms/101')).status, 202);
+  assert.equal(row(101).remove, 1);
+  assert.ok(stack.mock.vms.has(101), 'the panel itself erases nothing');
+  assert.equal((await lena.get('/api/vms')).json[0].state, 'deleting');
+  for (const answer of [await lena.post('/api/vms/101/power/start'), await lena.get('/api/vms/101')]) assert.equal(answer.status, 409);
+});
+
+test('the first start with quotas: nobody loses what they had, and nobody gets a server they did not ask for', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'quota-'));
+  const file = path.join(dir, 'panel.db');
+  const start = () => execFileSync(process.execPath, ['--disable-warning=ExperimentalWarning', '--input-type=module', '-e', "await import('./src/db.js')"],
+    { env: { ...process.env, JWT_SECRET: 'x'.repeat(40), PVE_URL: stack.mock.url, PVE_TOKEN_ID: 'a@pve!b', PVE_TOKEN_SECRET: 'x', DOTENV_CONFIG_PATH: path.join(dir, 'none'), DB_PATH: file }, encoding: 'utf8' });
+  start();
+  const old = new DatabaseSync(file);
+  old.exec(`DROP TRIGGER users_quota; ALTER TABLE vms DROP COLUMN resize; ALTER TABLE vms DROP COLUMN remove;
+    INSERT INTO users (id, email, password_hash, os, vm_size, vm_count, max_servers) VALUES
+      (1, 'one', '', 'debian-13', '16 32768 400', 1, 2), (2, 'waits', '', 'almalinux-10', NULL, 1, 0), (3, 'second', '', 'debian-13', NULL, 3, 0);
+    INSERT INTO vms (vmid, user_id) VALUES (1, 1), (3, 3);`);
+  start();
+  const read = () => old.prepare('SELECT os, max_servers AS s, max_cores AS c, max_memory_mb AS m, max_disk_gb AS d FROM users ORDER BY id').all().map((u) => Object.values(u));
+  const wanted = [[null, 2, 16, 32768, 400], ['almalinux-10', 2, 4, 8192, 80], ['debian-13', 3, 4, 8192, 80]];
+  assert.deepEqual(read(), wanted);
+  old.exec("UPDATE users SET max_servers = 1, os = 'debian-13' WHERE id = 1");
+  start();
+  assert.deepEqual(read()[0], ['debian-13', 1, 16, 32768, 400], 'only once');
+  old.close();
+  fs.rmSync(dir, { recursive: true });
+});

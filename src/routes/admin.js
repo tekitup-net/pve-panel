@@ -32,12 +32,6 @@ function badRequest(reply, error) {
 }
 
 /** "4 8192 64" -> { cores: 4, memoryGb: 8, diskGb: 64 } */
-function readSize(text) {
-  if (!text) return null;
-  const [cores, memoryMb, diskGb] = text.split(' ').map(Number);
-  return { cores, memoryGb: memoryMb / 1024, diskGb };
-}
-
 export default async function adminRoutes(app) {
   app.addHook('preHandler', app.requireAdmin);
 
@@ -53,7 +47,7 @@ export default async function adminRoutes(app) {
              u.oidc_issuer AS ssoIssuer, u.oidc_subject IS NOT NULL AS ssoLinked,
              (SELECT COUNT(*) FROM passkeys p WHERE p.user_id = u.id) AS passkeyCount,
              u.expiry_mode AS expiryMode, u.expiry_days AS expiryDays, u.expiry_date AS expiryDate,
-             u.expiry_self_extend AS expirySelfExtend, u.max_backups AS maxBackups, u.vm_size AS vmSize, u.vm_count AS vmCount,
+             u.expiry_self_extend AS expirySelfExtend, u.max_backups AS maxBackups,
              u.password_set, u.invite_token_hash, u.invite_expires, u.invited_at,
              COUNT(v.vmid) AS servers
       FROM users u LEFT JOIN vms v ON v.user_id = u.id
@@ -67,7 +61,6 @@ export default async function adminRoutes(app) {
       totpEnabled: !!u.totpEnabled,
       totpRequired: !!u.totpRequired,
       ssoLinked: !!u.ssoLinked,
-      vmSize: readSize(u.vmSize),
       invite: inviteState(u),
       password_set: undefined, invite_token_hash: undefined, invite_expires: undefined, invited_at: undefined,
       usage: u.canCreate ? await usageOf(u.id).catch(() => null) : null,
@@ -190,18 +183,6 @@ export default async function adminRoutes(app) {
           expiryDate: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' },
           expirySelfExtend: { type: 'boolean' },
           maxBackups: { type: ['integer', 'null'], minimum: 0, maximum: 100 },
-          vmCount: { type: 'integer', minimum: 1, maximum: 5 },
-          // TekitUp: the same maximum as provision-fr-mlh1. The images need 10 GB.
-          vmSize: {
-            type: ['object', 'null'],
-            required: ['cores', 'memoryGb', 'diskGb'],
-            additionalProperties: false,
-            properties: {
-              cores: { type: 'integer', minimum: 1, maximum: 16 },
-              memoryGb: { type: 'integer', minimum: 2, maximum: 64 },
-              diskGb: { type: 'integer', minimum: 20, maximum: 500 },
-            },
-          },
         },
       },
     },
@@ -227,17 +208,6 @@ export default async function adminRoutes(app) {
     if ('maxBackups' in req.body) {
       db.prepare('UPDATE users SET max_backups = ? WHERE id = ?').run(req.body.maxBackups, id);
       audit(req, null, 'admin_backup_limit', { email: user.email, maxBackups: req.body.maxBackups });
-    }
-    if ('vmCount' in req.body && req.body.vmCount !== user.vm_count) {
-      // One more: forget the system of the last one, they choose again. Before the first one, their choice stays.
-      db.prepare(`UPDATE users SET vm_count = ?1, os = CASE WHEN ?1 > vm_count AND EXISTS (SELECT 1 FROM vms WHERE user_id = users.id)
-                  THEN NULL ELSE os END WHERE id = ?2`).run(req.body.vmCount, id);
-      audit(req, null, 'admin_vm_count', { email: user.email, servers: req.body.vmCount });
-    }
-    if ('vmSize' in req.body) {
-      const s = req.body.vmSize;
-      db.prepare('UPDATE users SET vm_size = ? WHERE id = ?').run(s && `${s.cores} ${s.memoryGb * 1024} ${s.diskGb}`, id);
-      audit(req, null, 'admin_vm_size', { email: user.email, ...(s ?? { size: 'usual' }) });
     }
     if (typeof req.body.totpRequired === 'boolean') {
       db.prepare('UPDATE users SET totp_required = ? WHERE id = ?').run(req.body.totpRequired ? 1 : 0, id);
