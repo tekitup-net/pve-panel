@@ -768,15 +768,16 @@ export default async function vmRoutes(app) {
     const links = linksOf(row.vmid);
     const known = links.find((l) => l.vmid === other);
     if (!known || known.state === 'received') {
+      const mine = !!ownedByUser.get(other, req.account.id);
       // Requests from others don't count: nobody can fill the list of someone else.
-      if (links.filter((l) => l.state !== 'received').length >= MAX_LINKS) {
-        return reply.code(409).send({ error: `A server can be connected to ${MAX_LINKS} others. Remove one first.` });
+      // Nor do their own servers, which are connected to each other when they are made.
+      if (!mine && links.filter((l) => l.state !== 'received' && l.owner !== req.account.email).length >= MAX_LINKS) {
+        return reply.code(409).send({ error: `A server can be connected to ${MAX_LINKS} servers of other people. Remove one first.` });
       }
       if (known) {
         db.prepare('UPDATE vm_links SET accepted = 1 WHERE asker = ? AND other = ?').run(other, row.vmid);
       } else {
-        const mine = ownedByUser.get(other, req.account.id) ? 1 : 0;
-        db.prepare('INSERT INTO vm_links (asker, other, accepted) VALUES (?, ?, ?)').run(row.vmid, other, mine);
+        db.prepare('INSERT INTO vm_links (asker, other, accepted) VALUES (?, ?, ?)').run(row.vmid, other, mine ? 1 : 0);
       }
       audit(req, row.vmid, known ? 'link_accept' : 'link_ask', { other });
     }

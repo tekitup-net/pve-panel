@@ -67,6 +67,8 @@ test('a server has 5 links, and the requests of others do not fill it', async ()
   for (let i = 0; i < 5; i++) assert.equal((await ask(lena, 101, 9100 + i)).status, 200);
   assert.equal((await ask(lena, 101, 9105)).status, 409);
   assert.equal((await ask(lena, 101, 102)).status, 409);
+  add.run(9200, lena.userId);
+  assert.equal((await ask(lena, 101, 9200)).status, 200, 'their own servers do not count');
 });
 
 test('only an admin writes the message, and every customer sees it', async () => {

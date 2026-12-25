@@ -144,6 +144,7 @@ test('the first start with quotas: nobody loses what they had, and nobody gets a
   start();
   const old = new DatabaseSync(file);
   old.exec(`DROP TRIGGER users_quota; ALTER TABLE vms DROP COLUMN resize; ALTER TABLE vms DROP COLUMN remove;
+    ALTER TABLE users ADD COLUMN vm_count INTEGER NOT NULL DEFAULT 1;
     INSERT INTO users (id, email, password_hash, os, vm_size, vm_count, max_servers) VALUES
       (1, 'one', '', 'debian-13', '16 32768 400', 1, 2), (2, 'waits', '', 'almalinux-10', NULL, 1, 0), (3, 'second', '', 'debian-13', NULL, 3, 0);
     INSERT INTO vms (vmid, user_id) VALUES (1, 1), (3, 3);`);
@@ -151,6 +152,7 @@ test('the first start with quotas: nobody loses what they had, and nobody gets a
   const read = () => old.prepare('SELECT os, max_servers AS s, max_cores AS c, max_memory_mb AS m, max_disk_gb AS d FROM users ORDER BY id').all().map((u) => Object.values(u));
   const wanted = [[null, 5, 16, 32768, 400], ['almalinux-10', 5, 4, 8192, 80], ['debian-13', 5, 4, 8192, 80]];
   assert.deepEqual(read(), wanted);
+  assert.ok(!old.prepare('PRAGMA table_info(users)').all().some((c) => c.name === 'vm_count'), 'the old column is gone');
   old.exec("UPDATE users SET max_servers = 2, max_cores = 9, os = 'debian-13' WHERE id = 1");
   start();
   assert.deepEqual(read()[0], ['debian-13', 5, 9, 32768, 400], 'the rest only once');

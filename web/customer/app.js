@@ -811,8 +811,8 @@ function renderSharing(body) {
       they added on the server.</p>
     <section class="links">
       <h2>Connected servers</h2>
-      <p>Servers can't reach each other, for security. To make two of them work together, type the number of the
-        other one. Its owner has to accept, and sees your email address. This server is number <strong>${state.selected}</strong>.</p>
+      <p>Your own servers are connected to each other when they are created. They can't reach the ones of other people,
+        for security. To connect to one of these, type its number: its owner has to accept, and sees your email address. This server is number <strong>${state.selected}</strong>.</p>
       <form class="with-button share-form" id="link-form">
         <input type="number" name="vmid" required min="100" placeholder="1042" aria-label="Number of the other server">
         <button class="btn primary">Connect</button>
