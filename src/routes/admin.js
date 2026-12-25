@@ -53,6 +53,18 @@ export default async function adminRoutes(app) {
       FROM users u LEFT JOIN vms v ON v.user_id = u.id
       GROUP BY u.id ORDER BY u.email
     `).all();
+    // The list of the cluster, already in memory: enough here, and no question to Proxmox for each server.
+    const guests = await clusterGuests().catch(() => new Map());
+    const used = new Map();
+    for (const v of db.prepare('SELECT vmid, user_id FROM vms').all()) {
+      const sum = used.get(v.user_id) ?? { servers: 0, cores: 0, memoryMb: 0, diskGb: 0 };
+      const g = guests.get(v.vmid);
+      sum.servers += 1;
+      sum.cores += g?.maxcpu ?? 0;
+      sum.memoryMb += Math.round((g?.maxmem ?? 0) / 2 ** 20);
+      sum.diskGb += Math.round((g?.maxdisk ?? 0) / 2 ** 30);
+      used.set(v.user_id, sum);
+    }
     return Promise.all(users.map(async (u) => ({
       ...u,
       isAdmin: !!u.isAdmin,
@@ -63,7 +75,7 @@ export default async function adminRoutes(app) {
       ssoLinked: !!u.ssoLinked,
       invite: inviteState(u),
       password_set: undefined, invite_token_hash: undefined, invite_expires: undefined, invited_at: undefined,
-      usage: u.canCreate ? await usageOf(u.id).catch(() => null) : null,
+      usage: u.canCreate ? await usageOf(u.id).catch(() => null) : used.get(u.id) ?? null,
       network: networkOf(u.id),
     })));
   });

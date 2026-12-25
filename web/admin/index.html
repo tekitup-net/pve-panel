@@ -72,8 +72,7 @@
       <h3 class="small-head">Quota</h3>
       <p class="muted small">For all their servers together. They choose the size of each one in the panel. A smaller quota
         changes nothing to the servers they have. We make at most 5 servers for a person, of 16 cores, 64 GB and 500 GB of disk each.</p>
-      <div class="grid-2">
-        <label>Servers <input name="maxServers" type="number" min="0" max="1000" required></label>
+      <div class="grid-3">
         <label>CPU cores <input name="maxCores" type="number" min="0" max="10000" required></label>
         <label>Memory (GB) <input name="maxMemoryGb" type="number" min="0" step="0.5" required></label>
         <label>Disk (GB) <input name="maxDiskGb" type="number" min="0" required></label>
@@ -86,6 +85,7 @@
           <span class="muted">Not needed for the servers we make. The panel then creates and deletes servers itself, from the offered templates, within this quota.</span>
         </span>
       </label>
+      <label id="lim-servers">Servers <input name="maxServers" type="number" min="0" max="1000" required></label>
       <h3 class="small-head">Backups</h3>
       <label>Backups per server <input name="maxBackups" type="number" min="0" max="100" placeholder="Default from Settings">
         <span class="hint">Empty: the default under Settings, Backups. 0: no backups for this customer.</span></label>

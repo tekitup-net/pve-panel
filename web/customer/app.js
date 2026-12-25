@@ -247,7 +247,7 @@ function renderHome() {
   // With a server already, behind the button "New server".
   const choose = !(own ? state.choosing : state.account.systems) ? '' : blocked || !state.account.systems ? `
         <div class="pending" id="choose-system">
-          <p>${blocked ? 'Your quota is used.' : 'Getting ready…'}</p>
+          <p>${left.servers < 1 ? `You have ${state.account.limits.servers} servers, the most for one person.` : blocked ? 'Your quota is used.' : 'Getting ready…'}</p>
           <p class="muted">${blocked ? 'Make one of your servers smaller, delete one you no longer need, or contact us if you need more.'
             : 'This takes less than a minute. If it stays like this, contact us.'}</p>
         </div>` : state.account.systems ? `
@@ -264,7 +264,7 @@ function renderHome() {
           </fieldset>
           <fieldset>
             <legend>Size</legend>
-            <p class="muted">Left in your quota: ${left.servers} of ${state.account.limits.servers} servers, ${left.cores} CPU cores,
+            <p class="muted">Left in your quota: ${left.cores} CPU cores,
               ${gbOf(left.memoryMb)} memory, ${left.diskGb} GB disk. You can change the size later, but a disk never gets smaller.</p>
             ${state.account.full ? '<p class="form-error" role="alert">We have no room left for the server you asked for. Try a smaller one, or contact us.</p>' : ''}
             <div class="grid-3">
@@ -448,6 +448,7 @@ function renderDetail() {
   if (state.account.backups && !vm.sharedBy) tabs.push(['backups', 'Backups', 'archive']);
   if (vm.osFamily === 'windows' && !vm.sharedBy) tabs.push(['updates', 'Updates', 'download']);
   tabs.push(['sharing', vm.linkRequests ? `Sharing (${vm.linkRequests})` : 'Sharing', 'users']);
+  if (!vm.sharedBy) tabs.push(['settings', 'Settings', 'gear']);
 
   $('#detail').innerHTML = `
     <div class="page">
@@ -483,6 +484,7 @@ function renderTab() {
   if (state.tab === 'snapshots') renderSnapshots(body);
   if (state.tab === 'console') renderConsole(body);
   if (state.tab === 'sharing') renderSharing(body);
+  if (state.tab === 'settings') renderSettings(body);
   if (state.tab === 'remote') renderRemote(body);
   if (state.tab === 'updates') renderUpdates(body);
   if (state.tab === 'backups') { state.browse = null; renderBackups(body); }
@@ -516,11 +518,6 @@ function renderOverview(body) {
       </div>` : ''}
     ${vm.resizing ? `<p class="progress-step size-row"><span class="spinner" aria-hidden="true"></span>Changing the size…</p>` : ''}
     ${vm.sizeRefused ? '<div class="notice warn size-pending"><p>We have no room left for the size you asked for. Try a smaller one, or contact us.</p></div>' : ''}
-    ${vm.sharedBy ? '' : `
-      <div class="row size-row">
-        ${vm.resizable && !vm.resizing && (state.account.canCreate || vm.systems) ? `<button class="btn" data-resize>${icon('server')}<span>Change size…</span></button>` : ''}
-        <button class="btn" data-rename>Rename…</button>
-      </div>`}
 
     <div class="section-head">
       <h2>${icon('chart', { size: 18, cls: 'head-icon' })}Usage</h2>
@@ -529,7 +526,31 @@ function renderOverview(body) {
           `<button data-tf="${tf}" aria-pressed="${state.timeframe === tf}">${label}</button>`).join('')}
       </div>
     </div>
-    <div class="charts" id="charts"><p class="muted">Loading graphs…</p></div>
+    <div class="charts" id="charts"><p class="muted">Loading graphs…</p></div>`;
+
+  loadCharts();
+}
+
+/** TekitUp: what changes the server itself, away from the graphs. Only for its owner. */
+function renderSettings(body) {
+  const vm = state.detail;
+  const canResize = vm.resizable && !vm.resizing && (state.account.canCreate || vm.systems);
+  body.innerHTML = `
+    <div class="setting">
+      <div>
+        <h2>Name</h2>
+        <p class="muted">${esc(vm.name)}</p>
+      </div>
+      <button class="btn" data-rename>Rename…</button>
+    </div>
+    ${vm.resizable ? `
+      <div class="setting">
+        <div>
+          <h2>Size</h2>
+          <p class="muted">${vm.resizing ? 'Changing the size…' : `${vm.cores} ${vm.cores === 1 ? 'core' : 'cores'}, ${gbOf(vm.memoryMb)} memory, ${vm.diskGb} GB disk. Nothing is erased when you change it.`}</p>
+        </div>
+        ${canResize ? '<button class="btn" data-resize>Change size…</button>' : ''}
+      </div>` : ''}
     ${vm.reinstallable && state.account.canCreate ? `
       <div class="danger-zone">
         <div>
@@ -560,8 +581,6 @@ function renderOverview(body) {
         </div>
         <button class="btn danger" data-delete-server ${vm.status === 'running' ? 'disabled' : ''}>${icon('trash')}<span>Delete server</span></button>
       </div>` : ''}`;
-
-  loadCharts();
 }
 
 async function loadCharts() {
@@ -2278,7 +2297,7 @@ async function startApp(me) {
     }
     const changed = before.get(now.vmid) !== lookOf(now);
     if (now.state !== 'ready') state.tab = 'overview'; // where it opens when it is ready
-    if (changed && !state.busy.has(now.vmid) && (now.state !== 'ready' || state.tab === 'overview')) loadDetail();
+    if (changed && !state.busy.has(now.vmid) && (now.state !== 'ready' || state.tab === 'overview' || state.tab === 'settings')) loadDetail();
     else if (state.tab === 'sharing' && state.detail?.links && now.state === 'ready') {
       // Only the list: someone may be typing in the forms.
       const detail = await api(`/api/vms/${now.vmid}`).catch(() => null);

@@ -431,7 +431,7 @@ export function createAdmin({ root, api, toast, fail, confirmAction, promptText,
       <h2 class="h2">Customers</h2>
       <div class="table-wrap">
         <table class="table">
-          <thead><tr><th>Email</th><th>Role</th><th>2FA</th><th>Servers</th><th>Can create servers</th><th>Network</th><th>Added</th><th><span class="sr-only">Actions</span></th></tr></thead>
+          <thead><tr><th>Email</th><th>Role</th><th>2FA</th><th>Servers</th><th>Quota used</th><th>Network</th><th>Added</th><th><span class="sr-only">Actions</span></th></tr></thead>
           <tbody>
             ${st.users.map((u) => {
               const self = u.id === me.id;
@@ -447,10 +447,9 @@ export function createAdmin({ root, api, toast, fail, confirmAction, promptText,
                   : u.totpRequired ? '<span class="pill pill-busy" title="Set up at the next sign-in">Required</span>'
                   : '<span class="pill">Off</span>'}</td>
                 <td>${u.servers ? `<button class="linklike" data-show-servers="${esc(u.email)}">${u.servers}</button>` : '0'}${
-                  u.isAdmin ? '' : ` <span class="muted small" title="${u.maxCores} cores, ${gb(u.maxMemoryMb)}, ${u.maxDiskGb} GB disk">of ${u.maxServers}</span>`}</td>
-                <td>${u.canCreate
-                  ? `Yes <span class="muted small">(up to ${u.maxServers} servers, ${u.maxCores} cores, ${gb(u.maxMemoryMb)}, ${u.maxDiskGb} GB disk)</span>`
-                  : '<span class="muted">No</span>'}</td>
+                  u.canCreate ? ` <span class="muted small">of ${u.maxServers}, self-service</span>` : ''}</td>
+                <td class="small">${u.isAdmin && !u.servers ? '<span class="muted">–</span>' : `${u.usage?.cores ?? 0}/${u.maxCores} cores,
+                  ${+((u.usage?.memoryMb ?? 0) / 1024).toFixed(1)}/${gb(u.maxMemoryMb)}, ${u.usage?.diskGb ?? 0}/${u.maxDiskGb} GB disk`}</td>
                 <td>${u.network
                   ? `<span class="mono">${esc(u.network.subnet)}</span> <span class="muted small">${esc(u.network.vnet)}</span>`
                   : '<span class="muted">–</span>'}</td>
@@ -646,6 +645,9 @@ export function createAdmin({ root, api, toast, fail, confirmAction, promptText,
     form.expiryMode.onchange = showRule;
     showRule();
     form.canCreate.checked = user.canCreate;
+    const showServers = () => { document.getElementById('lim-servers').hidden = !form.canCreate.checked; };
+    form.canCreate.onchange = showServers;
+    showServers();
     form.maxServers.value = user.maxServers;
     form.maxCores.value = user.maxCores;
     form.maxMemoryGb.value = +(user.maxMemoryMb / 1024).toFixed(1);
@@ -653,7 +655,7 @@ export function createAdmin({ root, api, toast, fail, confirmAction, promptText,
     form.maxBackups.value = user.maxBackups ?? '';
     const u = user.usage;
     document.getElementById('limits-usage').textContent = u
-      ? `In use now: ${u.servers} servers, ${u.cores} cores, ${gb(u.memoryMb)} memory, ${u.diskGb} GB disk.`
+      ? `In use now: ${u.servers} server${u.servers === 1 ? '' : 's'}, ${u.cores} cores, ${gb(u.memoryMb)} memory, ${u.diskGb} GB disk.`
       : `${user.servers} server${user.servers === 1 ? '' : 's'} assigned.`;
     dialog.returnValue = '';
     dialog.showModal();
@@ -666,7 +668,7 @@ export function createAdmin({ root, api, toast, fail, confirmAction, promptText,
             method: 'PATCH',
             body: {
               canCreate: form.canCreate.checked,
-              maxServers: Number(form.maxServers.value),
+              ...(form.canCreate.checked ? { maxServers: Number(form.maxServers.value) } : {}),
               maxCores: Number(form.maxCores.value),
               maxMemoryMb: Math.round(Number(form.maxMemoryGb.value) * 1024),
               maxDiskGb: Number(form.maxDiskGb.value),

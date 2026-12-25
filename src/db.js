@@ -150,7 +150,7 @@ addColumn('vms', 'reinstall', 'TEXT');
 addColumn('users', 'ssh_keys', 'TEXT');
 // TekitUp: "cores MB GB" of the server that this person asked for
 addColumn('users', 'vm_size', 'TEXT');
-// TekitUp: before the quotas, how many servers this person could have. Now it is max_servers.
+// TekitUp: before the quotas, how many servers this person could have. Not used any more.
 addColumn('users', 'vm_count', 'INTEGER NOT NULL DEFAULT 1');
 addColumn('users', 'deletion_error', 'TEXT');
 
@@ -259,20 +259,22 @@ db.exec(`
 // TekitUp: what an owner asked for their server, until provision-fr-mlh1 has done it: to delete it, or its new
 // "cores MB GB". 'full': there was no room for this size.
 addColumn('vms', 'remove', 'INTEGER NOT NULL DEFAULT 0');
-const QUOTA = { servers: 2, cores: 4, memoryMb: 8192, diskGb: 80 }; // of a new account
+// Of a new account. How many servers is not a choice: the size of all of them together is. The 5 are MAX_SERVERS in provision.py.
+const QUOTA = { servers: 5, cores: 4, memoryMb: 8192, diskGb: 80 };
 db.exec('BEGIN IMMEDIATE');
 if (addColumn('vms', 'resize', 'TEXT')) {
   // The first start with quotas. Nobody has less than what an admin gave them before.
-  const give = db.prepare('UPDATE users SET max_servers = ?, max_cores = ?, max_memory_mb = ?, max_disk_gb = ? WHERE id = ?');
-  for (const u of db.prepare('SELECT id, vm_count, vm_size FROM users WHERE NOT can_create').all()) {
+  const give = db.prepare('UPDATE users SET max_cores = ?, max_memory_mb = ?, max_disk_gb = ? WHERE id = ?');
+  for (const u of db.prepare('SELECT id, vm_size FROM users WHERE NOT can_create').all()) {
     const [cores, memoryMb, diskGb] = (u.vm_size ?? '0 0 0').split(' ').map(Number);
-    give.run(Math.max(QUOTA.servers, u.vm_count), Math.max(QUOTA.cores, cores), Math.max(QUOTA.memoryMb, memoryMb), Math.max(QUOTA.diskGb, diskGb), u.id);
+    give.run(Math.max(QUOTA.cores, cores), Math.max(QUOTA.memoryMb, memoryMb), Math.max(QUOTA.diskGb, diskGb), u.id);
   }
   // The system of the server they have would now make a second one that nobody asked for.
   db.exec('UPDATE users SET os = NULL WHERE (SELECT COUNT(*) FROM vms WHERE user_id = users.id) >= vm_count');
 }
 db.exec('COMMIT');
 db.exec(`
+  UPDATE users SET max_servers = ${QUOTA.servers} WHERE NOT can_create;
   DROP TRIGGER IF EXISTS users_quota;
   CREATE TRIGGER users_quota AFTER INSERT ON users WHEN NEW.max_servers = 0
   BEGIN UPDATE users SET max_servers = ${QUOTA.servers}, max_cores = ${QUOTA.cores}, max_memory_mb = ${QUOTA.memoryMb}, max_disk_gb = ${QUOTA.diskGb}

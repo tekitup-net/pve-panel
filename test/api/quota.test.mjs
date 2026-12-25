@@ -32,11 +32,15 @@ before(async () => {
 after(async () => { db?.close(); await stack?.stop(); });
 
 test('a new account has the usual quota, and an admin changes it', async () => {
-  const usual = { servers: 2, cores: 4, memoryMb: 8192, diskGb: 80 };
+  const usual = { servers: 5, cores: 4, memoryMb: 8192, diskGb: 80 };
   assert.deepEqual((await lena.get('/api/account')).json.limits, usual);
   assert.deepEqual((await lena.get('/api/quota')).json, { limits: usual, usage: { servers: 0, cores: 0, memoryMb: 0, diskGb: 0 } });
   await admin.patch(`/api/admin/users/${tom.userId}`, { maxServers: 1, maxCores: 8 });
   assert.deepEqual((await tom.get('/api/quota')).json.limits, { ...usual, servers: 1, cores: 8 });
+  await admin.put('/api/admin/vms/102', { userId: tom.userId });
+  const { usage } = (await admin.get('/api/admin/users')).json.find((u) => u.id === tom.userId);
+  assert.deepEqual(usage, { servers: 1, cores: 2, memoryMb: 2048, diskGb: 10 });
+  await admin.put('/api/admin/vms/102', { userId: null });
 });
 
 test('a new server: only when it is offered, once, and inside the quota', async () => {
@@ -136,11 +140,11 @@ test('the first start with quotas: nobody loses what they had, and nobody gets a
     INSERT INTO vms (vmid, user_id) VALUES (1, 1), (3, 3);`);
   start();
   const read = () => old.prepare('SELECT os, max_servers AS s, max_cores AS c, max_memory_mb AS m, max_disk_gb AS d FROM users ORDER BY id').all().map((u) => Object.values(u));
-  const wanted = [[null, 2, 16, 32768, 400], ['almalinux-10', 2, 4, 8192, 80], ['debian-13', 3, 4, 8192, 80]];
+  const wanted = [[null, 5, 16, 32768, 400], ['almalinux-10', 5, 4, 8192, 80], ['debian-13', 5, 4, 8192, 80]];
   assert.deepEqual(read(), wanted);
-  old.exec("UPDATE users SET max_servers = 1, os = 'debian-13' WHERE id = 1");
+  old.exec("UPDATE users SET max_servers = 2, max_cores = 9, os = 'debian-13' WHERE id = 1");
   start();
-  assert.deepEqual(read()[0], ['debian-13', 1, 16, 32768, 400], 'only once');
+  assert.deepEqual(read()[0], ['debian-13', 5, 9, 32768, 400], 'the rest only once');
   old.close();
   fs.rmSync(dir, { recursive: true });
 });
