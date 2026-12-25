@@ -341,7 +341,7 @@ img.brand-logo { width: auto; max-width: 180px; object-fit: contain; }
 .side-foot .link-btn:hover { color: var(--side-ink); }
 
 .main { min-width: 0; padding: 28px clamp(18px, 4vw, 48px) 64px; }
-.page, .detail-inner { max-width: 1080px; }
+.page, .detail-inner { max-width: 1360px; }
 
 /* =========================================================================
    Page headers
@@ -494,7 +494,7 @@ img.brand-logo { width: auto; max-width: 180px; object-fit: contain; }
 .specs.cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .specs.cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 
-.charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(400px, 100%), 1fr)); gap: 14px; }
+.charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(max(400px, 34%), 100%), 1fr)); gap: 14px; }
 .chart { margin: 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); padding: 16px 18px 12px; }
 .chart h3 { font-size: 14px; font-weight: 600; margin: 0; display: flex; justify-content: space-between; gap: 8px; }
 .chart h3 span { font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
@@ -782,6 +782,12 @@ dialog#twofa-admin { max-width: min(540px, calc(100vw - 32px)); }
 .size-row { margin-top: 12px; }
 .danger-zone + .danger-zone { margin-top: 12px; }
 .waiting, .waiting:hover { cursor: default; background: transparent; }
+.quota {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 18px 32px; padding: 16px 18px;
+  background: var(--surface); border-radius: var(--r-lg); box-shadow: var(--ring);
+}
+.quota p { display: flex; justify-content: space-between; gap: 12px; margin: 0 0 6px; font-variant-numeric: tabular-nums; }
+.quota p.muted { margin: 6px 0 0; font-size: 13px; }
 .setting { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: center; justify-content: space-between; padding: 16px 0; border-bottom: 1px solid var(--line); }
 .setting h2 { font-size: 16px; font-weight: 600; margin: 0 0 2px; }
 .setting p { margin: 0; font-size: 14px; }

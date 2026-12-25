@@ -245,6 +245,27 @@ const askedRow = ({ distro, system, cores, memoryMb, diskGb }) => `
       </div>
     </li>`;
 
+/** TekitUp: the quota, with the server that is being made: it is not in the usage yet. */
+function quotaCard() {
+  const { limits, asked } = state.account;
+  const usage = state.account.usage ?? state.usage;
+  return [['CPU cores', 'cores', (n) => n], ['Memory', 'memoryMb', gbOf], ['Disk', 'diskGb', (n) => `${n} GB`]].map(([label, key, show]) => {
+    const used = usage ? usage[key] + (asked?.[key] || 0) : 0;
+    return `
+      <div>
+        <p><strong>${label}</strong><span>${usage ? `${show(used)} of ${show(limits[key])} used` : 'Loading…'}</span></p>
+        <span class="meter"><i style="width:${Math.min(100, (used / limits[key]) * 100 || 0)}%"></i></span>
+        <p class="muted">${usage ? `${show(Math.max(0, limits[key] - used))} available` : '&nbsp;'}</p>
+      </div>`;
+  }).join('');
+}
+
+async function refreshQuota() {
+  if (!$('#quota')) return;
+  await loadUsage().catch(() => {}); // the next redraw asks again
+  if ($('#quota')) $('#quota').innerHTML = quotaCard();
+}
+
 function renderHome() {
   const running = state.vms.filter((v) => v.state === 'ready' && v.status === 'running').length;
   const n = state.vms.length;
@@ -314,6 +335,11 @@ function renderHome() {
         ${state.account.canCreate ? `<button class="btn primary" data-open-create>${icon('plus')}<span>New server</span></button>` : ''}
       </header>
       ${choose}
+      ${state.account.limits && (own || state.account.asked) ? `
+        <section>
+          <h2 class="h2">Your quota</h2>
+          <div class="quota" id="quota">${quotaCard()}</div>
+        </section>` : ''}
       ${n || state.account.asked ? `
         <section class="server-list">
           <h2 class="h2">${icon('server', { size: 18, cls: 'head-icon' })}Servers</h2>
@@ -324,6 +350,7 @@ function renderHome() {
   const animate = !state.mapAnimated;
   state.mapAnimated = true;
   renderMap(animate);
+  refreshQuota();
 }
 
 /** For a new system only: cloud-init reads the keys at the first start. */
