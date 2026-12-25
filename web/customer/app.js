@@ -127,11 +127,11 @@ async function loadList() {
   renderList();
 }
 
-const STATE_TEXT = { creating: 'Setting up…', deleting: 'Deleting…', failed: 'Setup failed' };
+const STATE_TEXT = { creating: 'Setting up…', deleting: 'Deleting…', failed: 'Setup failed', suspended: 'Suspended' };
 
 /** 'running' | 'stopped' | 'busy' | 'failed' — drives colours everywhere. */
 function statusOf(vm) {
-  if (vm.state === 'failed') return 'failed';
+  if (vm.state === 'failed' || vm.state === 'suspended') return 'failed';
   if (vm.state !== 'ready' || state.busy.has(vm.vmid)) return 'busy';
   return vm.status === 'running' ? 'running' : 'stopped';
 }
@@ -456,6 +456,9 @@ function renderPending(vm) {
       ${vm.progress ? `<p class="progress-step"><span class="spinner" aria-hidden="true"></span>${esc(vm.progress)}…</p>` : ''}
       <p>Your server is being installed and updated. This takes a few minutes. This page updates by itself.</p>
       <p class="muted">Then you can use its console, or connect with SSH.</p>`,
+    suspended: `
+      <p>We suspended this server because of how it was used. Nobody can start it, open it or change it${vm.sharedBy ? '' : ', and you cannot create another one'}.</p>
+      <p>Its files are kept for now. To ask why or to reply, write to <a href="mailto:contact@tekitup.net">contact@tekitup.net</a> with the number ${vm.vmid}.</p>`,
     deleting: '<p class="progress-step"><span class="spinner" aria-hidden="true"></span>Deleting the server and its disks…</p>',
     failed: `
       <p>Setting up this server didn't work.</p>

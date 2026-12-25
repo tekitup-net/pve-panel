@@ -83,6 +83,31 @@ test('someone without an account yet can be invited, up to a limit', async () =>
   assert.equal((await share(lena, 'one-more@example.com')).status, 409);
 });
 
+test('a seized server is shown, and nobody can use it', async () => {
+  const vm = stack.mock.vms.get(101);
+  db.prepare("UPDATE users SET os = '' WHERE id = ?").run(lena.userId);
+  assert.ok((await lena.get('/api/account')).json.systems);
+  db.prepare("INSERT OR IGNORE INTO vm_members (vmid, email) VALUES (101, 'tom@example.com')").run();
+  vm.tags = 'owner-lena;seizure';
+  const seen = async (who) => (await who.get('/api/vms')).json.find((v) => v.vmid === 101).state;
+  await waitFor(async () => await seen(lena) === 'suspended', { what: 'the suspended server' });
+  assert.equal(await seen(tom), 'suspended', 'also for someone it is shared with');
+  const size = { system: 'debian-13', cores: 1, memoryMb: 2048, diskGb: 32 };
+  for (const [who, answer] of [
+    [lena, await lena.get('/api/vms/101')], [lena, await lena.post('/api/vms/101/power/start')], [tom, await tom.post('/api/vms/101/power/start')],
+    [lena, await lena.post('/api/vms/101/console')], [tom, await tom.post('/api/vms/101/console')], [lena, await lena.del('/api/vms/101')],
+    [lena, await lena.post('/api/vms/101/system', { system: 'debian-13' })], [lena, await lena.post('/api/vms/101/resize', { cores: 1 })],
+    [lena, await lena.post('/api/vms/101/snapshots', { name: 'before' })], [lena, await lena.get('/api/vms/101/snapshots')],
+  ]) assert.equal(answer.status, 403, `${who.userId}: ${JSON.stringify(answer.json)}`);
+  const account = (await lena.get('/api/account')).json;
+  assert.deepEqual([account.systems, account.room], [null, false]);
+  assert.equal((await lena.post('/api/system', size)).status, 409);
+  vm.tags = 'not-seizure';
+  await waitFor(async () => await seen(lena) === 'ready', { what: 'the server given back' });
+  db.prepare('UPDATE users SET os = NULL WHERE id = ?').run(lena.userId);
+  db.prepare("DELETE FROM vm_members WHERE vmid = 101 AND email = 'tom@example.com'").run();
+});
+
 test('a new system is "being set up" until its guest agent answers, 15 minutes at most', async () => {
   const setup = (seconds) => db.prepare('UPDATE vms SET setup = ? WHERE vmid = 102').run(Math.floor(Date.now() / 1000) - seconds);
   const state = async () => (await tom.get('/api/vms')).json.find((v) => v.vmid === 102);

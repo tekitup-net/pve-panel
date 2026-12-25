@@ -127,6 +127,14 @@ export function fixedIps({ ipconfig0, tags }) {
 /** TekitUp: a VM made by hand has the tag "cust". provision-fr-mlh1 doesn't know it and can't make it again. */
 export const isCustom = ({ tags }) => /(?:^|[;, ])cust(?=[;, ]|$)/.test(tags ?? '');
 
+/** TekitUp: a VM kept after an abuse report has the tag "seizure". Its owner sees it, and can do nothing with it. */
+const isSuspended = (guest) => /(?:^|[;, ])seizure(?=[;, ]|$)/.test(guest?.tags ?? '');
+
+async function hasSuspended(userId) {
+  const guests = await clusterGuests();
+  return db.prepare('SELECT vmid FROM vms WHERE user_id = ?').all(userId).some(({ vmid }) => isSuspended(guests.get(vmid)));
+}
+
 const POWER_ACTIONS = {
   qemu: ['start', 'shutdown', 'reboot', 'stop'],
   lxc: ['start', 'shutdown', 'reboot', 'stop'],
@@ -173,6 +181,7 @@ async function readyGuest(row) {
     throw err;
   }
   const guest = await locateGuest(row.vmid);
+  if (isSuspended(guest)) throw Object.assign(new Error('This server is suspended'), { statusCode: 403 });
   return { row, guest, path: guestPath(guest) };
 }
 
@@ -236,7 +245,7 @@ function summarize(row, guest) {
     distro: DISTRO.test(row.ostype) ? row.ostype : null,
     vmid: row.vmid,
     type: row.type,
-    state: row.remove ? 'deleting' : row.reinstall || row.setup ? 'creating' : row.state,
+    state: isSuspended(guest) ? 'suspended' : row.remove ? 'deleting' : row.reinstall || row.setup ? 'creating' : row.state,
     resizing: !!row.resize && row.resize !== 'full',
     sharedBy: row.owner_email ?? null,
     linkRequests: row.owner_email ? 0 : linkRequests.get(row.vmid).n,
@@ -342,7 +351,8 @@ export default async function vmRoutes(app) {
     // Version number only; commit, build date and update status stay admin-only.
     const panelVersion = config.showVersionToCustomers ? versionInfo.version : null;
     const backups = backupsAvailableFor(a.id);
-    const { os, vm_size: size, ssh_keys: sshKeys, room } = systemOf.get(a.id);
+    const { os, vm_size: size, ssh_keys: sshKeys, room: left } = systemOf.get(a.id);
+    const room = left && !(await hasSuspended(a.id).catch(() => false)); // refused below, even when Proxmox did not answer
     const [cores, memoryMb, diskGb] = (size ?? '').split(' ').map(Number);
     const asked = room && SYSTEMS[os] ? { distro: os.split('-')[0], system: SYSTEMS[os], cores, memoryMb, diskGb } : null;
     const choice = { systems: room && (os === '' || os === 'full') ? SYSTEMS : null, system: (room && SYSTEMS[os]) || null, asked, room: !!room, full: os === 'full', limits: limitsOf(a), sshKeys: sshKeys ?? '', notice: currentNotice() };
@@ -369,6 +379,7 @@ export default async function vmRoutes(app) {
   }, async (req, reply) => {
     const { system, cores, memoryMb, diskGb } = req.body;
     const keys = publicKeys(req.body.sshKeys ?? '');
+    if (await hasSuspended(req.account.id)) throw conflict('One of your servers is suspended: you cannot create another one');
     await checkQuota(req.account, { cores, memoryMb, diskGb });
     if (!chooseSystem.run(system, `${cores} ${memoryMb} ${diskGb}`, req.account.id).changes) {
       throw conflict('You have all the servers of your quota, or another change is not finished yet');
