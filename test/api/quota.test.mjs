@@ -100,6 +100,40 @@ test('a new size: inside the quota, a disk only grows, and one change at a time'
   Object.assign(stack.mock.vms.get(101).cfg, { cores: 2, memory: 4096 });
 });
 
+test('the quota counts a server that is reinstalled, one made smaller but not restarted, and the snapshot of a bigger one', async () => {
+  const vm = stack.mock.vms.get(101);
+  const used = async () => { const { cores, memoryMb } = (await lena.get('/api/quota')).json.usage; return `${cores} ${memoryMb}`; };
+  const rollback = async () => (await lena.post('/api/vms/101/snapshots/big/rollback')).status;
+
+  db.exec("UPDATE vms SET reinstall = 'debian-13' WHERE vmid = 101");
+  assert.equal(await create(lena), 409, 'while it is reinstalled, it is not in Proxmox for a moment');
+  db.exec('UPDATE vms SET reinstall = NULL');
+
+  // 4 cores and 8 GB, with a snapshot. Then made smaller: until it restarts, it runs with the old size.
+  Object.assign(vm.cfg, { cores: 4, memory: 8192 });
+  Object.assign(vm, { status: 'running', maxcpu: 4, maxmem: 8 * 2 ** 30 });
+  assert.ok((await lena.post('/api/vms/101/snapshots', { name: 'big' })).status < 300);
+  await waitFor(() => vm.snaps?.length === 1, { what: 'the snapshot' });
+  Object.assign(vm.cfg, { cores: 1, memory: 2048 });
+  await waitFor(async () => await used() === '4 8192', { what: 'the server in the list' });
+  assert.equal(await create(lena, { cores: 1, memoryMb: 2048 }), 409, 'what it gives back is not free yet');
+  assert.equal(await resize(lena, 101, { cores: 4, memoryMb: 8192 }), 200, 'back to the size it runs with');
+  db.exec('UPDATE vms SET resize = NULL');
+  vm.status = 'stopped';
+  await waitFor(async () => await used() === '1 2048', { what: 'the restart' });
+
+  // Another server takes what is free: the snapshot of the big one does not come back.
+  const owner = one('SELECT user_id FROM vms WHERE vmid = 102').user_id;
+  await admin.put('/api/admin/vms/102', { userId: lena.userId });
+  assert.equal(await used(), '3 6144');
+  assert.equal(await rollback(), 409);
+  await (owner ? admin.put('/api/admin/vms/102', { userId: owner }) : admin.del('/api/admin/vms/102'));
+  assert.equal(await rollback(), 200);
+  await waitFor(() => vm.cfg.cores === 4, { what: 'the rollback' });
+  Object.assign(vm.cfg, { cores: 2, memory: 4096 });
+  Object.assign(vm, { maxcpu: 2, maxmem: 4 * 2 ** 30, snaps: [] });
+});
+
 test('the owner renames and deletes, someone it is shared with does not', async () => {
   await lena.post('/api/vms/101/members', { email: 'tom@example.com' });
   const shared = (await tom.get('/api/vms/101')).json;

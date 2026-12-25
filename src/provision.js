@@ -44,6 +44,18 @@ export function diskTotalGb(cfg) {
  * servers can't exceed the plan. Servers still being created count with what
  * was requested.
  */
+/**
+ * TekitUp: what a server counts in the quota. A running server that was made smaller keeps its old size until it
+ * restarts: the larger of the two counts, or nobody would restart.
+ */
+export function countedSize(cfg, guest) {
+  const runs = guest?.status === 'running';
+  return {
+    cores: Math.max((Number(cfg.cores) || 1) * (Number(cfg.sockets) || 1), runs ? guest.maxcpu ?? 0 : 0),
+    memoryMb: Math.max(Number(cfg.memory) || 512, runs ? Math.round((guest.maxmem ?? 0) / MB) : 0),
+  };
+}
+
 export async function usageOf(userId) {
   const rows = db.prepare('SELECT vmid, state, spec FROM vms WHERE user_id = ?').all(userId);
   const guests = await clusterGuests();
@@ -61,8 +73,9 @@ export async function usageOf(userId) {
     if (!guest) return;
     try {
       const cfg = await pve.get(`${guestPath(guest)}/config`); // pending values included
-      usage.cores += (Number(cfg.cores) || 1) * (Number(cfg.sockets) || 1);
-      usage.memoryMb += Number(cfg.memory) || 512;
+      const counted = countedSize(cfg, guest);
+      usage.cores += counted.cores;
+      usage.memoryMb += counted.memoryMb;
       usage.diskGb += diskTotalGb(cfg);
     } catch {
       usage.cores += guest.maxcpu ?? 0;

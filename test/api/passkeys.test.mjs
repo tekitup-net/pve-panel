@@ -104,7 +104,7 @@ test('adding a passkey with an older session needs the password', async () => {
   // a session token issued 30 minutes ago (same signing key as the test panel)
   const enc = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
   const iat = Math.floor(Date.now() / 1000) - 1800;
-  const unsigned = `${enc({ alg: 'HS256', typ: 'JWT' })}.${enc({ sub: lena.userId ?? 2, scope: 'customer', iat, exp: iat + 7200 })}`;
+  const unsigned = `${enc({ alg: 'HS256', typ: 'JWT' })}.${enc({ sub: lena.userId ?? 2, scope: 'customer', email: 'lena@example.com', iat, exp: iat + 7200 })}`;
   const sig = crypto.createHmac('sha256', 'test-secret-test-secret-test-secret').update(unsigned).digest('base64url');
   lena.cookies.set('panel_session', `${unsigned}.${sig}`);
   const me = await lena.get('/api/auth/me');

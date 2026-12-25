@@ -52,7 +52,9 @@ async function authPlugin(app, { scope }) {
     if (req.user.scope !== scope) return reply.code(401).send({ error: 'Sign in to continue' });
     // Re-check the database so deleted users and revoked admins lose access immediately.
     const account = findById.get(req.user.sub);
-    if (!account || account.deleting || (adminOnly && !account.is_admin)) {
+    // TekitUp: the number of a deleted account is given to the next new one. Its session must not open that one.
+    const same = account?.email.toLowerCase() === String(req.user.email).toLowerCase();
+    if (!account || !same || account.deleting || (adminOnly && !account.is_admin)) {
       return reply.code(401).send({ error: 'Sign in to continue' });
     }
     req.account = account;
@@ -67,7 +69,7 @@ async function authPlugin(app, { scope }) {
   const me = (u) => ({ id: u.id, email: u.email, isAdmin: !!u.is_admin });
 
   async function startSession(req, reply, user, how) {
-    const token = await reply.jwtSign({ sub: user.id, scope });
+    const token = await reply.jwtSign({ sub: user.id, scope, email: user.email });
     req.account = user;
     audit(req, null, adminOnly ? 'admin_login' : 'login', how === 'passkey' ? { passkey: true } : how ? { twoFactor: how } : null);
     return reply
@@ -157,7 +159,7 @@ async function authPlugin(app, { scope }) {
     const codes = totp.activate(user.id, String(req.body.code).replace(/\s/g, ''));
     if (!codes) return reply.code(400).send({ error: 'That code is not correct. Enter the 6-digit code your app shows now.' });
     audit({ account: user, ip: req.ip }, null, 'twofa_enabled');
-    const token = await reply.jwtSign({ sub: user.id, scope });
+    const token = await reply.jwtSign({ sub: user.id, scope, email: user.email });
     req.account = user;
     audit(req, null, adminOnly ? 'admin_login' : 'login', { twoFactor: 'setup' });
     return reply
@@ -299,7 +301,7 @@ async function authPlugin(app, { scope }) {
         return continueTo(reply, '/?sso=2fa');
       }
 
-      const session = await reply.jwtSign({ sub: user.id, scope });
+      const session = await reply.jwtSign({ sub: user.id, scope, email: user.email });
       req.account = user;
       audit(req, null, adminOnly ? 'admin_login' : 'login', { sso: true, idpMfa: oidc.idpUsedMfa(claims) });
       reply.clearCookie(pendingCookie, { path: '/' }).setCookie(cookieName, session, cookieOpts(SESSION_HOURS * 3600));

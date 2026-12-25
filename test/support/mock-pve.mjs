@@ -424,8 +424,11 @@ export async function startMockPve({ port = 0 } = {}) {
     if (rest === '/agent/exec-status') { const e = execs.get(String(u.searchParams.get('pid'))); return send(res, Date.now()-e.at > 500 ? { exited: 1, exitcode: e.code, 'out-data': e.out, 'err-data': e.err } : { exited: 0 }); }
     if (rest === '/rrddata') return send(res, Array.from({length:5},(_,i)=>({time:i,cpu:0.1*i,mem:1e9,maxmem:4e9,netin:100,netout:50})));
     if (rest === '/snapshot' && req.method === 'POST') { const b = await body(req); const v = vms.get(vmid);
-      return send(res, task('qmsnapshot', vmid, 800, () => { (v.snaps ??= []).push({ name: b.snapname, description: b.description ?? '', snaptime: Math.floor(Date.now() / 1000), vmstate: b.vmstate ? 1 : 0 }); })); }
+      return send(res, task('qmsnapshot', vmid, 800, () => { (v.snapCfg ??= {})[b.snapname] = { ...v.cfg }; (v.snaps ??= []).push({ name: b.snapname, description: b.description ?? '', snaptime: Math.floor(Date.now() / 1000), vmstate: b.vmstate ? 1 : 0 }); })); }
     if (rest === '/snapshot') return send(res, [...(vms.get(vmid)?.snaps ?? []), { name: 'current' }]);
+    { const [, name, what] = rest.match(/^\/snapshot\/([^/]+)\/(config|rollback)$/) ?? []; const v = vms.get(vmid);
+      if (what === 'config') return send(res, v.snapCfg?.[name] ?? null, v.snapCfg?.[name] ? 200 : 500);
+      if (what === 'rollback') return send(res, task('qmrollback', vmid, 300, () => { v.cfg = { ...v.snapCfg[name] }; })); }
     if (rest === '/termproxy') return send(res, {port:5901, ticket:'PVEVNC:abc', user:'panel@pve!panel'});
     if (rest === '/vncproxy') return send(res, {port:5900, ticket:'PVEVNC:abc'});
     send(res, null, 501);

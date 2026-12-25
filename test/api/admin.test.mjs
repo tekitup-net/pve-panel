@@ -102,4 +102,12 @@ test('deleting a customer removes servers, VPN devices, the private network and 
   assert.equal(stack.mock.sdn.vnets.some((v) => v.vnet === 'cu0001'), false, 'VNet removed');
   assert.equal(/\[Peer\]/.test(stack.mock.gwFiles.get('/etc/wireguard/panel-peers.conf') ?? ''), false, 'VPN peer removed');
   assert.equal((await leaving.get('/api/vms')).status, 401, 'session no longer valid');
+  // TekitUp: the next new account gets the same number. The old session must not open it.
+  const last = await stack.customerWith('last@example.com');
+  assert.equal((await admin.del(`/api/admin/users/${last.userId}`)).status, 202);
+  await waitFor(async () => !(await admin.get('/api/admin/users')).json.some((u) => u.id === last.userId), { timeout: 60_000, what: 'customer deleted' });
+  const next = await stack.customerWith('next@example.com');
+  assert.equal(next.userId, last.userId, 'the number of the account is used again');
+  assert.equal((await last.get('/api/vms')).status, 401, 'the old session does not open the new account');
+  assert.equal((await next.get('/api/vms')).status, 200);
 });

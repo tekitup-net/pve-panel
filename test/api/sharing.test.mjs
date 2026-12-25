@@ -98,6 +98,8 @@ test('a seized server is shown, and nobody can use it', async () => {
     [lena, await lena.post('/api/vms/101/console')], [tom, await tom.post('/api/vms/101/console')], [lena, await lena.del('/api/vms/101')],
     [lena, await lena.post('/api/vms/101/system', { system: 'debian-13' })], [lena, await lena.post('/api/vms/101/resize', { cores: 1 })],
     [lena, await lena.post('/api/vms/101/snapshots', { name: 'before' })], [lena, await lena.get('/api/vms/101/snapshots')],
+    [lena, await share(lena, 'new@example.com')], [lena, await unshare(lena, 'tom@example.com')],
+    [lena, await lena.post('/api/vms/101/links', { vmid: 102 })], [lena, await lena.del('/api/vms/101/links/102')],
   ]) assert.equal(answer.status, 403, `${who.userId}: ${JSON.stringify(answer.json)}`);
   const account = (await lena.get('/api/account')).json;
   assert.deepEqual([account.systems, account.room], [null, false]);

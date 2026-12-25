@@ -5,7 +5,7 @@ import {
   pve, clusterGuests, locateGuest, guestPath, invalidateGuestCache, bootDiskKey, diskSizeGb,
 } from '../pve.js';
 import {
-  limitsOf, usageOf, offeredTemplates, createServer, deleteServer, reinstallServer, resizeServer,
+  limitsOf, usageOf, countedSize, offeredTemplates, createServer, deleteServer, reinstallServer, resizeServer,
 } from '../provision.js';
 import { networkOf } from '../network.js';
 import { vpnInfoFor } from '../vpn.js';
@@ -55,11 +55,16 @@ const saveKeys = db.prepare('UPDATE users SET ssh_keys = ? WHERE id = ?');
 // One change of size at a time for each person, a new server or a new size: the quota does not see what is only asked.
 const RESIZING = "(resize IS NOT NULL AND resize != 'full')";
 const CREATING = `(os IS NOT NULL AND os NOT IN ('', 'full') AND (SELECT COUNT(*) FROM vms WHERE user_id = users.id) < max_servers)`;
+// Nor a server that is being reinstalled: it is not in Proxmox for a moment, then it has the small disk of its image.
+const reinstalling = db.prepare('SELECT 1 FROM vms WHERE user_id = ? AND reinstall IS NOT NULL');
+const busy = (account) => {
+  if (reinstalling.get(account.id)) throw conflict('One of your servers is being reinstalled. Try again in a few minutes.');
+};
 const chooseSystem = db.prepare(`UPDATE users SET os = ?, vm_size = ? WHERE id = ? AND os IN ('', 'full')
   AND (SELECT COUNT(*) FROM vms WHERE user_id = users.id) < max_servers
-  AND NOT EXISTS (SELECT 1 FROM vms WHERE user_id = users.id AND ${RESIZING})`);
+  AND NOT EXISTS (SELECT 1 FROM vms WHERE user_id = users.id AND (${RESIZING} OR reinstall IS NOT NULL))`);
 const askResize = db.prepare(`UPDATE vms SET resize = ?1 WHERE vmid = ?2 AND reinstall IS NULL AND NOT remove
-  AND NOT EXISTS (SELECT 1 FROM vms o WHERE o.user_id = vms.user_id AND ${RESIZING.replaceAll('resize', 'o.resize')})
+  AND NOT EXISTS (SELECT 1 FROM vms o WHERE o.user_id = vms.user_id AND (${RESIZING.replaceAll('resize', 'o.resize')} OR o.reinstall IS NOT NULL))
   AND NOT EXISTS (SELECT 1 FROM users WHERE id = vms.user_id AND ${CREATING})`);
 const askRemove = db.prepare('UPDATE vms SET remove = 1, resize = NULL WHERE vmid = ? AND reinstall IS NULL');
 const rename = db.prepare('UPDATE vms SET label = ? WHERE vmid = ?');
@@ -131,6 +136,11 @@ export const isCustom = ({ tags }) => /(?:^|[;, ])cust(?=[;, ]|$)/.test(tags ?? 
 export const isSuspended = (guest, row) => !!row?.suspended || /(?:^|[;, ])seizure(?=[;, ]|$)/.test(guest?.tags ?? '');
 // TekitUp: the date of the usage rules in web/customer/index.html. Change it with the text: everybody is asked again.
 const RULES = '2026-12-25';
+
+/** TekitUp: who a suspended server is shared with, and what it is connected to, stay as they are. */
+async function unlessSuspended(row) {
+  if (isSuspended((await clusterGuests()).get(row.vmid), row)) throw Object.assign(new Error('This server is suspended'), { statusCode: 403 });
+}
 
 async function hasSuspended(userId) {
   const guests = await clusterGuests();
@@ -293,22 +303,25 @@ async function ourServer(req) {
   // The status from the server itself: the list of Proxmox is late, see "acted".
   const [cfg, { status }] = await Promise.all([pve.get(`${path}/config`), pve.get(`${path}/status/current`)]);
   if (isCustom(cfg) || guest.type !== 'qemu') throw conflict('This server was made for you by hand. Ask us to change it.');
-  return { row, cfg, status };
+  return { row, cfg, status, guest };
 }
 
+const sizeOf = (cfg) => ({
+  cores: (Number(cfg.cores) || 1) * (Number(cfg.sockets) || 1),
+  memoryMb: Number(cfg.memory) || 512,
+  diskGb: Math.ceil(diskSizeGb(cfg[bootDiskKey(cfg)]) || 0),
+});
+
 async function askForSize(req) {
-  const { row, cfg } = await ourServer(req);
-  const now = {
-    cores: (Number(cfg.cores) || 1) * (Number(cfg.sockets) || 1),
-    memoryMb: Number(cfg.memory) || 512,
-    diskGb: Math.ceil(diskSizeGb(cfg[bootDiskKey(cfg)]) || 0),
-  };
+  const { row, cfg, guest } = await ourServer(req);
+  const now = sizeOf(cfg);
   const next = Object.fromEntries(Object.keys(now).map((k) => [k, req.body[k] ?? now[k]]));
   for (const [k, { minimum, maximum }] of Object.entries(SIZE)) {
     if (next[k] !== now[k] && (next[k] < minimum || next[k] > maximum)) throw conflict('A server has 1 to 16 CPU cores, 2 to 64 GB of memory, and 32 to 500 GB of disk');
   }
   if (next.diskGb < now.diskGb) throw conflict(`Disks can only grow; this one has ${now.diskGb} GB`);
-  await checkQuota(req.account, next, now);
+  busy(req.account);
+  await checkQuota(req.account, next, { ...now, ...countedSize(cfg, guest) });
   if (!askResize.run(Object.values(next).join(' '), row.vmid).changes) throw conflict('Another change is not finished yet. Try again in a few minutes.');
   audit(req, row.vmid, 'size_asked', { before: now, after: next });
   return { asked: true };
@@ -389,6 +402,7 @@ export default async function vmRoutes(app) {
     const { system, cores, memoryMb, diskGb } = req.body;
     const keys = publicKeys(req.body.sshKeys ?? '');
     if (await hasSuspended(req.account.id)) throw conflict('One of your servers is suspended: you cannot create another one');
+    busy(req.account);
     await checkQuota(req.account, { cores, memoryMb, diskGb });
     if (!chooseSystem.run(system, `${cores} ${memoryMb} ${diskGb}`, req.account.id).changes) {
       throw conflict('You have all the servers of your quota, or another change is not finished yet');
@@ -736,6 +750,7 @@ export default async function vmRoutes(app) {
   }, async (req, reply) => {
     const row = ownedByUser.get(vmidOf(req), req.account.id);
     if (!row) throw notFound();
+    await unlessSuspended(row);
     const email = req.body.email.toLowerCase();
     if (email === req.account.email.toLowerCase()) return reply.code(400).send({ error: 'This server is already yours' });
     if (membersOf.all(row.vmid).length >= MAX_MEMBERS) {
@@ -751,6 +766,7 @@ export default async function vmRoutes(app) {
     const row = usableByUser.get(req.account.id, vmidOf(req));
     const { email } = req.params;
     if (!row || (row.owner_email && email.toLowerCase() !== req.account.email.toLowerCase())) throw notFound();
+    await unlessSuspended(row);
     db.prepare('DELETE FROM vm_members WHERE vmid = ? AND email = ?').run(row.vmid, email);
     closeConsole(row.vmid, email);
     audit(req, row.vmid, 'share_remove', { email });
@@ -771,6 +787,7 @@ export default async function vmRoutes(app) {
   }, async (req, reply) => {
     const row = ownedByUser.get(vmidOf(req), req.account.id);
     if (!row) throw notFound();
+    await unlessSuspended(row);
     const other = req.body.vmid;
     if (other === row.vmid) return reply.code(400).send({ error: 'This is the number of this server. Type the number of the other one.' });
     if (!db.prepare('SELECT 1 FROM vms WHERE vmid = ?').get(other)) return reply.code(404).send({ error: 'No server has this number' });
@@ -797,6 +814,7 @@ export default async function vmRoutes(app) {
   app.delete('/api/vms/:vmid/links/:other', async (req) => {
     const row = ownedByUser.get(vmidOf(req), req.account.id);
     if (!row) throw notFound();
+    await unlessSuspended(row);
     const other = Number(req.params.other);
     if (db.prepare('DELETE FROM vm_links WHERE (asker = ?1 AND other = ?2) OR (asker = ?2 AND other = ?1)').run(row.vmid, other).changes) {
       audit(req, row.vmid, 'link_remove', { other });
@@ -901,6 +919,11 @@ export default async function vmRoutes(app) {
   app.post('/api/vms/:vmid/snapshots/:name/rollback', async (req, reply) => {
     const { guest, path } = await ownedGuest(req);
     if (!SNAPSHOT_NAME.test(req.params.name)) return reply.code(400).send({ error: 'Invalid snapshot name' });
+    if (guest.type === 'qemu') {
+      // TekitUp: a snapshot brings back the size that the server had then, which may be more than the quota leaves now.
+      const [cfg, then] = await Promise.all([pve.get(`${path}/config`), pve.get(`${path}/snapshot/${req.params.name}/config`)]);
+      await checkQuota(req.account, sizeOf(then), { ...sizeOf(cfg), ...countedSize(cfg, guest) });
+    }
     const upid = await pve.post(`${path}/snapshot/${req.params.name}/rollback`);
     return recordTask(req, guest, upid, 'snapshot_rollback');
   });
