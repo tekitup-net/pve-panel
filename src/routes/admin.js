@@ -3,7 +3,7 @@ import { db, audit } from '../db.js';
 import { pve, clusterGuests, locateGuest, locateTemplate, invalidateGuestCache, guestPath } from '../pve.js';
 import { startCustomerDeletion, deletionPlan, destroyServer, isProtected } from '../cleanup.js';
 import { tailscaleOverview } from '../tailscale.js';
-import { SCHEMES, currentScheme, setScheme } from '../appearance.js';
+import { SCHEMES, currentNotice, currentScheme, setNotice, setScheme } from '../appearance.js';
 import { updatesEnabled, setUpdatesEnabled } from '../winupdate.js';
 import * as totp from '../totp.js';
 import { deleteAllPasskeys } from '../passkeys.js';
@@ -413,6 +413,17 @@ export default async function adminRoutes(app) {
     const scheme = setScheme(req.body.scheme);
     audit(req, null, 'admin_appearance', { scheme });
     return { scheme, schemes: SCHEMES };
+  });
+
+  // ---- Settings: a message for every customer (TekitUp) -------------------------
+  app.get('/api/admin/settings/notice', async () => ({ text: currentNotice() }));
+
+  app.put('/api/admin/settings/notice', {
+    schema: { body: { type: 'object', required: ['text'], additionalProperties: false, properties: { text: { type: 'string', maxLength: 500 } } } },
+  }, async (req) => {
+    const text = setNotice(req.body.text);
+    audit(req, null, 'admin_notice', { text });
+    return { text };
   });
 
   // ---- Settings: Windows updates through the panel -----------------------------

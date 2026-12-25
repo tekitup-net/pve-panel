@@ -114,6 +114,14 @@ $('#logout').addEventListener('click', async () => {
 });
 
 // ---------- server list ----------------------------------------------------
+/** What the lists show of a server: they are drawn again when it changes. */
+const lookOf = (v) => `${v.state}/${v.status}/${v.progress}/${v.linkRequests}`;
+
+function renderNotice() {
+  $('#site-notice').textContent = state.account.notice ?? '';
+  $('#site-notice').hidden = !state.account.notice;
+}
+
 async function loadList() {
   state.vms = await api('/api/vms');
   renderList();
@@ -204,7 +212,8 @@ function serverRow(vm) {
         <span class="os-tile os-${vm.os ?? 'other'}">${osIcon(vm.distro ?? vm.os, 22)}</span>
         <span class="row-main">
           <span class="row-name">${esc(vm.name)}</span>
-          <span class="row-facts">${esc(vm.sharedBy ? `Shared by ${vm.sharedBy}` : facts || (vm.type === 'lxc' ? 'Container' : 'Virtual machine'))} ${expiryBadge(vm.expiry)}</span>
+          <span class="row-facts">${esc(vm.sharedBy ? `Shared by ${vm.sharedBy}` : facts || (vm.type === 'lxc' ? 'Container' : 'Virtual machine'))} ${expiryBadge(vm.expiry)}${
+            vm.linkRequests ? '<span class="tag warn">Connection request</span>' : ''}</span>
         </span>
         <span class="pill pill-${st}">${esc(statusWord(vm))}</span>
         <span class="row-load" ${ready ? '' : 'hidden'}>
@@ -308,6 +317,11 @@ $('#detail').addEventListener('submit', async (e) => {
     } catch (ex) { fail(ex); }
     return;
   }
+  if (e.target.id === 'link-form') {
+    e.preventDefault();
+    if (await setLink('POST', '', { vmid: Number(e.target.vmid.value) })) e.target.reset();
+    return;
+  }
   if (e.target.id !== 'choose-system') return;
   e.preventDefault();
   const button = e.target.querySelector('button');
@@ -401,7 +415,7 @@ function renderDetail() {
   if (state.account.tailscale && vm.type !== 'lxc' && !vm.sharedBy) tabs.push(['remote', 'Remote access', 'link']);
   if (state.account.backups && !vm.sharedBy) tabs.push(['backups', 'Backups', 'archive']);
   if (vm.osFamily === 'windows' && !vm.sharedBy) tabs.push(['updates', 'Updates', 'download']);
-  tabs.push(['sharing', 'Sharing', 'users']);
+  tabs.push(['sharing', vm.linkRequests ? `Sharing (${vm.linkRequests})` : 'Sharing', 'users']);
 
   $('#detail').innerHTML = `
     <div class="page">
@@ -684,7 +698,54 @@ function renderSharing(body) {
       <li><span>${esc(email)}</span><button class="btn" data-unshare="${esc(email)}">Remove</button></li>`).join('')}</ul>`
       : '<p class="muted">Not shared with anybody.</p>'}
     <p class="muted">No email is sent: tell them to sign in to the panel. Removing someone does not remove the SSH keys
-      they added on the server.</p>`;
+      they added on the server.</p>
+    <section class="links">
+      <h2>Connected servers</h2>
+      <p>Servers can't reach each other, for security. To make two of them work together, type the number of the
+        other one. Its owner has to accept, and sees your email address. This server is number <strong>${state.selected}</strong>.</p>
+      <form class="with-button share-form" id="link-form">
+        <input type="number" name="vmid" required min="100" placeholder="1042" aria-label="Number of the other server">
+        <button class="btn primary">Connect</button>
+      </form>
+      <div id="link-list"></div>
+      <p class="muted">They can then reach each other on every port, with their IPv6 addresses only.</p>
+    </section>`;
+  if (!sharedBy) renderLinks();
+}
+
+function renderLinks() {
+  const text = {
+    asked: 'waiting for its owner to accept',
+    received: 'wants to connect',
+    opening: 'opening, this takes about a minute',
+    open: 'connected',
+  };
+  $('#link-list').innerHTML = state.detail.links.length ? `<ul class="members">${state.detail.links.map((l) => `
+    <li>
+      <span><strong>Server ${l.vmid}</strong>${l.owner ? ` (${l.owner === state.me.email ? 'yours' : esc(l.owner)})` : ''}: ${text[l.state]}</span>
+      <span class="row">
+        ${l.state === 'received' ? `<button class="btn primary" data-link="${l.vmid}">Accept</button>` : ''}
+        <button class="btn" data-unlink="${l.vmid}">${{ asked: 'Cancel', received: 'Refuse' }[l.state] ?? 'Disconnect'}</button>
+      </span>
+    </li>`).join('')}</ul>` : '<p class="muted">Not connected to any server.</p>';
+}
+
+/** Ask, accept or end a connection of the server on screen, and show what is left. */
+async function setLink(method, path, body) {
+  const vmid = state.selected;
+  try {
+    const { links } = await api(`/api/vms/${vmid}/links${path}`, { method, body });
+    await loadList();
+    if (vmid !== state.selected || state.tab !== 'sharing') return true;
+    state.detail.links = links;
+    state.detail.linkRequests = links.filter((l) => l.state === 'received').length;
+    $('[data-tab="sharing"] span').textContent = state.detail.linkRequests ? `Sharing (${state.detail.linkRequests})` : 'Sharing';
+    renderLinks();
+    return true;
+  } catch (ex) {
+    fail(ex);
+    return false;
+  }
 }
 
 function renderConsole(body) {
@@ -920,6 +981,15 @@ $('#detail').addEventListener('click', async (e) => {
       state.detail.members = members;
       renderTab();
     } catch (ex) { fail(ex); }
+  }
+
+  if (t.dataset.link) {
+    const other = Number(t.dataset.link);
+    if (await confirmAction(`Connect to server ${other}? It will reach every port of this server.`, 'Accept')) setLink('POST', '', { vmid: other });
+  }
+  if (t.dataset.unlink) {
+    const asked = ['asked', 'received'].includes(state.detail.links.find((l) => l.vmid === Number(t.dataset.unlink))?.state);
+    if (asked || await confirmAction(`Disconnect from server ${t.dataset.unlink}? Its owner would have to accept again.`, 'Disconnect')) setLink('DELETE', `/${t.dataset.unlink}`);
   }
 
   if (t.id === 'open-console') {
@@ -2086,6 +2156,7 @@ async function startApp(me) {
   const pv = $('#panel-version');
   pv.hidden = !state.account.panelVersion;
   pv.textContent = state.account.panelVersion ? `Version ${state.account.panelVersion}` : '';
+  renderNotice();
   await loadList().catch(fail);
 
   if (location.hash === '#new' && state.account.canCreate) {
@@ -2109,15 +2180,16 @@ async function startApp(me) {
     const pending = state.vms.some((v) => v.state === 'creating' || v.state === 'deleting');
     if (!pending && tick % 2) return;
 
-    const before = new Map(state.vms.map((v) => [v.vmid, `${v.state}/${v.status}/${v.progress}`]));
+    const before = new Map(state.vms.map((v) => [v.vmid, lookOf(v)]));
     await loadList().catch(() => {});
     const offer = () => `${!!state.account.systems}/${state.account.system}`;
     const offered = offer();
     state.account = await api('/api/account').catch(() => state.account);
+    renderNotice();
 
     if (state.view === 'overview') {
       // Redraw only when something visible changed (keeps keyboard focus otherwise).
-      const after = state.vms.map((v) => `${v.vmid}/${v.state}/${v.status}/${v.progress}`).join();
+      const after = state.vms.map((v) => `${v.vmid}/${lookOf(v)}`).join();
       if (after !== [...before].map(([id, v]) => `${id}/${v}`).join() || offered !== offer()) renderHome();
       return;
     }
@@ -2129,9 +2201,14 @@ async function startApp(me) {
       openHome();
       return;
     }
-    const changed = before.get(now.vmid) !== `${now.state}/${now.status}/${now.progress}`;
+    const changed = before.get(now.vmid) !== lookOf(now);
     if (now.state !== 'ready') state.tab = 'overview'; // where it opens when it is ready
     if (changed && !state.busy.has(now.vmid) && (now.state !== 'ready' || state.tab === 'overview')) loadDetail();
+    else if (state.tab === 'sharing' && state.detail?.links && now.state === 'ready') {
+      // Only the list: someone may be typing in the forms.
+      const detail = await api(`/api/vms/${now.vmid}`).catch(() => null);
+      if (detail?.vmid === state.selected && state.tab === 'sharing') { state.detail.links = detail.links; renderLinks(); }
+    }
     else if (tick % 12 === 0 && state.tab === 'overview' && !$('.plot-tip:not([hidden])')) loadCharts(); // Proxmox has a new point each minute
   }, 5_000);
 }

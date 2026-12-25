@@ -70,6 +70,10 @@ const ACTION_LABELS = {
   admin_setup_check: 'Ran the setup check',
   admin_setup_check_settings: 'Changed setup check alerts',
   admin_appearance: 'Changed the color scheme',
+  admin_notice: 'Changed the message for customers',
+  link_ask: 'Asked to connect a server to another one',
+  link_accept: 'Accepted to connect a server to another one',
+  link_remove: 'Ended or refused the connection of two servers',
   admin_winupdates: 'Changed Windows update setting',
   winupdate_started: 'Started Windows updates',
   winupdate_finished: 'Windows updates finished',
@@ -130,9 +134,9 @@ export function createAdmin({ root, api, toast, fail, confirmAction, promptText,
         [st.users, st.email] = await Promise.all([api('/api/admin/users'), api('/api/admin/settings/email')]);
         if (!quiet) setTimeout(watchDeletions);
       } else if (st.tab === 'settings') {
-        [st.email, st.expiry, st.appearance, st.winupdates, st.backups] = await Promise.all([
+        [st.email, st.expiry, st.appearance, st.winupdates, st.backups, st.notice] = await Promise.all([
           api('/api/admin/settings/email'), api('/api/admin/settings/expiry'), api('/api/admin/settings/appearance'),
-          api('/api/admin/settings/winupdates'), api('/api/admin/settings/backups'),
+          api('/api/admin/settings/winupdates'), api('/api/admin/settings/backups'), api('/api/admin/settings/notice'),
         ]);
       } else if (st.tab === 'setup') {
         st.setup = await api('/api/admin/setup-check');
@@ -984,6 +988,18 @@ export function createAdmin({ root, api, toast, fail, confirmAction, promptText,
       <div class="settings">
         <section class="security-card settings-card">
           <div class="settings-head">
+            <h2 class="twofa-title"><span class="title-ico">${icon('info', { size: 18 })}</span>Message for customers <span class="pill ${st.notice.text ? 'pill-running' : ''}">${st.notice.text ? 'Shown' : 'None'}</span></h2>
+            <p class="muted">Shown at the top of the customer portal to everyone who is signed in, for example before a maintenance.
+              It stays until you empty it.</p>
+          </div>
+          <form id="notice-form" class="email-form">
+            <label>Message <textarea name="text" rows="3" maxlength="500" placeholder="Maintenance on 4 January from 14:00 to 15:00. Your servers will have no Internet for a few minutes.">${esc(st.notice.text)}</textarea></label>
+            <div class="row"><button class="btn primary">Save</button></div>
+          </form>
+        </section>
+
+        <section class="security-card settings-card">
+          <div class="settings-head">
             <h2 class="twofa-title"><span class="title-ico">${icon('palette', { size: 18 })}</span>Appearance</h2>
             <p class="muted">The color scheme for everyone: this admin interface, the customer portal, the sign-in pages
               and emails. Each scheme has a light and a dark variant; the panel follows each device's light/dark setting.</p>
@@ -1163,6 +1179,15 @@ export function createAdmin({ root, api, toast, fail, confirmAction, promptText,
   });
 
   root.addEventListener('submit', async (ev) => {
+    if (ev.target.id === 'notice-form') {
+      ev.preventDefault();
+      try {
+        st.notice = await api('/api/admin/settings/notice', { method: 'PUT', body: { text: ev.target.text.value } });
+        toast(st.notice.text ? 'Customers see the message within 10 seconds.' : 'The message is gone.');
+        renderSettings();
+      } catch (err) { fail(err); }
+      return;
+    }
     if (ev.target.id === 'email-form') {
       ev.preventDefault();
       const f = ev.target;

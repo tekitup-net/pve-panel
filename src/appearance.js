@@ -16,9 +16,25 @@ export const SCHEMES = [
 ];
 export const DEFAULT_SCHEME = 'harbor';
 const KEY = 'appearance';
+const setting = db.prepare('SELECT value FROM settings WHERE key = ?');
+const saveSetting = db.prepare(`
+  INSERT INTO settings (key, value, updated_at) VALUES (?, ?, datetime('now'))
+  ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
+`);
+
+/** TekitUp: the message at the top of the customer portal, '' for none. */
+export function currentNotice() {
+  const row = setting.get('notice');
+  return row ? JSON.parse(row.value).text : '';
+}
+
+export function setNotice(text) {
+  saveSetting.run('notice', JSON.stringify({ text: text.trim() }));
+  return currentNotice();
+}
 
 export function currentScheme() {
-  const row = db.prepare('SELECT value FROM settings WHERE key = ?').get(KEY);
+  const row = setting.get(KEY);
   const id = row ? JSON.parse(row.value).scheme : null;
   return SCHEMES.some((s) => s.id === id) ? id : DEFAULT_SCHEME;
 }
@@ -27,10 +43,7 @@ export function setScheme(id) {
   if (!SCHEMES.some((s) => s.id === id)) {
     throw Object.assign(new Error('Unknown color scheme'), { statusCode: 400, expose: true });
   }
-  db.prepare(`
-    INSERT INTO settings (key, value, updated_at) VALUES (?, ?, datetime('now'))
-    ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
-  `).run(KEY, JSON.stringify({ scheme: id }));
+  saveSetting.run(KEY, JSON.stringify({ scheme: id }));
   return id;
 }
 

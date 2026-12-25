@@ -1180,4 +1180,10 @@ dialog::backdrop { background: color-mix(in srgb, #0b151b 42%, transparent); bac
 .share-form { max-width: 520px; margin: 16px 0; }
 .members { list-style: none; max-width: 520px; margin: 16px 0; padding: 0; }
 .members li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+/* TekitUp: the message of the administrators, above everything */
+.site-notice { grid-column: 1 / -1; margin: 0; padding: 12px clamp(18px, 4vw, 32px); white-space: pre-line; overflow-wrap: anywhere; font-weight: 500; color: var(--ink); background: color-mix(in srgb, var(--warn) 16%, var(--surface)); border-bottom: 1px solid color-mix(in srgb, var(--warn) 45%, var(--line)); }
+.site-notice[hidden] { display: none; }
+.shell:has(> .site-notice:not([hidden])) { grid-template-rows: auto 1fr; }
+.links { margin-top: 36px; }
+.links .row { flex-wrap: nowrap; }
 .console-frame { display: block; width: 100%; aspect-ratio: 1080 / 735; min-height: 340px; max-height: max(340px, calc(100vh - 320px)); border: 1px solid var(--line); border-radius: 8px; }

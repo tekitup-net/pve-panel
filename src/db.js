@@ -240,6 +240,18 @@ db.exec(`
   );
   CREATE TRIGGER IF NOT EXISTS vm_members_of_owner AFTER UPDATE OF user_id ON vms WHEN NEW.user_id IS NOT OLD.user_id
   BEGIN DELETE FROM vm_members WHERE vmid = NEW.vmid; END;
+
+  -- TekitUp: servers that may talk to each other. provision-fr-mlh1 changes the firewall, then says "open".
+  CREATE TABLE IF NOT EXISTS vm_links (
+    asker    INTEGER NOT NULL REFERENCES vms(vmid) ON DELETE CASCADE,
+    other    INTEGER NOT NULL REFERENCES vms(vmid) ON DELETE CASCADE,
+    accepted INTEGER NOT NULL DEFAULT 0,
+    open     INTEGER NOT NULL DEFAULT 0,
+    CHECK (asker != other)
+  );
+  CREATE UNIQUE INDEX IF NOT EXISTS vm_links_pair ON vm_links(min(asker, other), max(asker, other));
+  CREATE TRIGGER IF NOT EXISTS vm_links_of_owner AFTER UPDATE OF user_id ON vms WHEN NEW.user_id IS NOT OLD.user_id
+  BEGIN DELETE FROM vm_links WHERE NEW.vmid IN (asker, other); END;
 `);
 addColumn('users', 'max_backups', 'INTEGER');               // per server; NULL = default from the settings
 db.exec(`

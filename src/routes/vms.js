@@ -18,6 +18,7 @@ import {
   backupInfo, backupsAvailableFor, startBackup, startRestore, deleteBackup, setSchedule, listFiles, downloadFile,
 } from '../backups.js';
 import { closeConsole } from './console.js';
+import { currentNotice } from '../appearance.js';
 
 const ownedByUser = db.prepare('SELECT * FROM vms WHERE vmid = ? AND user_id = ?');
 // TekitUp: their own servers, and the ones shared with them, which have an owner_email.
@@ -28,6 +29,17 @@ const usableByUser = db.prepare(`${USABLE} AND vms.vmid = ?`);
 const listForUser = db.prepare(`${USABLE} ORDER BY owner_email IS NOT NULL, vms.vmid`);
 const membersOf = db.prepare('SELECT email FROM vm_members WHERE vmid = ? ORDER BY email');
 const MAX_MEMBERS = 10;
+// TekitUp: the servers that this one may talk to, and the requests in both directions.
+const linkRows = db.prepare(`SELECT l.asker, l.accepted, l.open, owner.email, vms.vmid
+  FROM vm_links l JOIN vms ON vms.vmid = CASE WHEN l.asker = ?1 THEN l.other ELSE l.asker END JOIN users owner ON owner.id = vms.user_id
+  WHERE ?1 IN (l.asker, l.other) ORDER BY vms.vmid`);
+const linkRequests = db.prepare('SELECT COUNT(*) AS n FROM vm_links WHERE other = ? AND NOT accepted');
+const MAX_LINKS = 5;
+/** Whose server it is stays hidden from someone who only typed its number, until the answer. */
+const linksOf = (vmid) => linkRows.all(vmid).map((l) => {
+  const state = l.accepted ? (l.open ? 'open' : 'opening') : l.asker === vmid ? 'asked' : 'received';
+  return { vmid: l.vmid, state, owner: state === 'asked' ? null : l.email };
+});
 const endSetup = db.prepare('UPDATE vms SET setup = NULL WHERE vmid = ?');
 const SETUP_SECONDS = 900; // then the server is shown as it is: its console is the only way to see what is wrong
 const insertTask = db.prepare(
@@ -186,6 +198,7 @@ function summarize(row, guest) {
     type: row.type,
     state: row.reinstall || row.setup ? 'creating' : row.state,
     sharedBy: row.owner_email ?? null,
+    linkRequests: row.owner_email ? 0 : linkRequests.get(row.vmid).n,
     error: row.state === 'failed' ? row.error : null,
     progress: row.reinstall ? `Reinstalling with ${SYSTEMS[row.reinstall]}` : row.setup ? 'Finishing setup' : row.state === 'creating' ? row.progress : null,
     deletable: !!row.created_by_customer && !row.owner_email,
@@ -257,7 +270,7 @@ export default async function vmRoutes(app) {
     const panelVersion = config.showVersionToCustomers ? versionInfo.version : null;
     const backups = backupsAvailableFor(a.id);
     const { os, ssh_keys: sshKeys, room } = systemOf.get(a.id);
-    const choice = { systems: room && os === '' ? SYSTEMS : null, system: (room && SYSTEMS[os]) || null, sshKeys: sshKeys ?? '' };
+    const choice = { systems: room && os === '' ? SYSTEMS : null, system: (room && SYSTEMS[os]) || null, sshKeys: sshKeys ?? '', notice: currentNotice() };
     if (!a.can_create) return { canCreate: false, network, vpn, tailscale, panelVersion, backups, ...choice };
     return {
       canCreate: true,
@@ -269,6 +282,7 @@ export default async function vmRoutes(app) {
       tailscale,
       panelVersion,
       backups,
+      notice: choice.notice,
     };
   });
 
@@ -580,6 +594,7 @@ export default async function vmRoutes(app) {
       ips: fixedIps(cfg) ?? ips,
       systems: isCustom(cfg) || row.owner_email ? null : SYSTEMS,
       members: row.owner_email ? null : membersOf.all(row.vmid).map((m) => m.email),
+      links: row.owner_email ? null : linksOf(row.vmid),
       pendingSize,
       resizable: !!row.created_by_customer && !row.owner_email,
       netin: status.netin ?? 0,
@@ -620,6 +635,52 @@ export default async function vmRoutes(app) {
     closeConsole(row.vmid, email);
     audit(req, row.vmid, 'share_remove', { email });
     return { members: row.owner_email ? null : membersOf.all(row.vmid).map((m) => m.email) };
+  });
+
+  // TekitUp: ask to connect a server to another one, or accept what the other one asked
+  app.post('/api/vms/:vmid/links', {
+    config: { rateLimit: { max: 20, timeWindow: '1 hour' } },
+    schema: {
+      body: {
+        type: 'object',
+        required: ['vmid'],
+        additionalProperties: false,
+        properties: { vmid: { type: 'integer', minimum: 100 } },
+      },
+    },
+  }, async (req, reply) => {
+    const row = ownedByUser.get(vmidOf(req), req.account.id);
+    if (!row) throw notFound();
+    const other = req.body.vmid;
+    if (other === row.vmid) return reply.code(400).send({ error: 'This is the number of this server. Type the number of the other one.' });
+    if (!db.prepare('SELECT 1 FROM vms WHERE vmid = ?').get(other)) return reply.code(404).send({ error: 'No server has this number' });
+    const links = linksOf(row.vmid);
+    const known = links.find((l) => l.vmid === other);
+    if (!known || known.state === 'received') {
+      // Requests from others don't count: nobody can fill the list of someone else.
+      if (links.filter((l) => l.state !== 'received').length >= MAX_LINKS) {
+        return reply.code(409).send({ error: `A server can be connected to ${MAX_LINKS} others. Remove one first.` });
+      }
+      if (known) {
+        db.prepare('UPDATE vm_links SET accepted = 1 WHERE asker = ? AND other = ?').run(other, row.vmid);
+      } else {
+        const mine = ownedByUser.get(other, req.account.id) ? 1 : 0;
+        db.prepare('INSERT INTO vm_links (asker, other, accepted) VALUES (?, ?, ?)').run(row.vmid, other, mine);
+      }
+      audit(req, row.vmid, known ? 'link_accept' : 'link_ask', { other });
+    }
+    return { links: linksOf(row.vmid) };
+  });
+
+  // Either side ends it: cancel, refuse or disconnect.
+  app.delete('/api/vms/:vmid/links/:other', async (req) => {
+    const row = ownedByUser.get(vmidOf(req), req.account.id);
+    if (!row) throw notFound();
+    const other = Number(req.params.other);
+    if (db.prepare('DELETE FROM vm_links WHERE (asker = ?1 AND other = ?2) OR (asker = ?2 AND other = ?1)').run(row.vmid, other).changes) {
+      audit(req, row.vmid, 'link_remove', { other });
+    }
+    return { links: linksOf(row.vmid) };
   });
 
   // Power actions
