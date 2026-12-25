@@ -138,7 +138,7 @@ test('everybody accepts the usage rules once, and again when they change', async
   assert.equal(await accepted(lena), false);
 });
 
-test('a new system is "being set up" until its guest agent answers, 15 minutes at most', async () => {
+test('a new system is "being set up" until its guest agent answers with the name of the server, 15 minutes at most', async () => {
   const setup = (seconds) => db.prepare('UPDATE vms SET setup = ? WHERE vmid = 102').run(Math.floor(Date.now() / 1000) - seconds);
   const state = async () => (await tom.get('/api/vms')).json.find((v) => v.vmid === 102);
   await tom.post('/api/vms/102/power/stop');
@@ -151,8 +151,15 @@ test('a new system is "being set up" until its guest agent answers, 15 minutes a
   setup(901);
   assert.equal((await state()).state, 'ready');
 
+  // The agent that comes with an image answers before cloud-init stops it: the server still has the name of the image.
+  const vm = stack.mock.vms.get(102);
+  vm.hostname = 'localhost.localdomain';
   await tom.post('/api/vms/102/power/start');
   setup(10);
-  await waitFor(async () => (await state()).state === 'ready', { what: 'the agent answers' });
+  await waitFor(async () => (await state()).status === 'running', { what: 'server started' });
+  await new Promise((done) => setTimeout(done, 2500)); // the agent of the mock answers 2 seconds after the start
+  assert.equal((await state()).state, 'creating', 'the agent answers, but with the name of the image');
+  vm.hostname = `${vm.name}.example.com`;
+  await waitFor(async () => (await state()).state === 'ready', { what: 'the agent answers with the name of the server' });
   assert.equal((await tom.get('/api/vms/102')).status, 200);
 });

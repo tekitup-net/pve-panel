@@ -279,6 +279,23 @@ function summarize(row, guest) {
   };
 }
 
+/**
+ * TekitUp: has cloud-init finished? It starts the guest agent at the very end (student-vendor.yaml). But an image
+ * that comes with the agent lets it answer for a few seconds before cloud-init stops it. The server does not have
+ * its name yet then: an agent that says another name does not count.
+ */
+async function setupDone(guest) {
+  const path = guestPath(guest);
+  try {
+    const host = String((await pve.get(`${path}/agent/get-host-name`)).result['host-name']).toLowerCase();
+    const name = String(guest.name ?? '').toLowerCase();
+    return !name || host === name || host.startsWith(`${name}.`);
+  } catch (err) {
+    // A token that may not ask for the name: any answer of the agent counts, as before.
+    return err.statusCode === 403 && !!await guestIps(path);
+  }
+}
+
 async function guestIps(path) {
   try {
     const data = await pve.get(`${path}/agent/network-get-interfaces`);
@@ -341,10 +358,9 @@ export default async function vmRoutes(app) {
       r.ostype = r.type === 'lxc' ? cfg.ostype ?? 'l26' : systemType(cfg);
       saveOstype.run(r.ostype, r.vmid);
     }));
-    // cloud-init starts the guest agent at the very end (student-vendor.yaml): when it answers, the server is ready.
     await Promise.all(rows.filter((r) => r.setup && !r.reinstall).map(async (r) => {
       const guest = guests.get(r.vmid);
-      if (Date.now() / 1000 - r.setup < SETUP_SECONDS && !(guest && await guestIps(guestPath(guest)))) return;
+      if (Date.now() / 1000 - r.setup < SETUP_SECONDS && !(guest && await setupDone(guest))) return;
       endSetup.run(r.vmid);
       r.setup = null;
     }));
