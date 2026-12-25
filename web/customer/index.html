@@ -76,6 +76,7 @@
           </button>
           <button id="logout" class="link-btn">Sign out</button>
           <button id="theme" class="link-btn"></button>
+          <button id="show-rules" class="link-btn">Usage rules</button>
           <span id="panel-version" class="panel-version" hidden></span>
         </div>
       </div>
@@ -112,6 +113,31 @@
       <div class="row end">
         <button value="cancel" class="btn ghost" formnovalidate>Cancel</button>
         <button value="ok" class="btn danger">Restore</button>
+      </div>
+    </form>
+  </dialog>
+  <!-- TekitUp: everybody accepts this once. Change RULES in src/routes/vms.js with the text: everybody is asked again. -->
+  <dialog id="rules">
+    <form method="dialog">
+      <h2 class="h2">Usage rules</h2>
+      <p>TekitUp is a non-profit association. It lends you servers for free, to learn and for your own projects.
+        To use them, you accept these rules.</p>
+      <ol>
+        <li>You are responsible for everything that runs on your servers, also when you share them with someone.</li>
+        <li>Nothing illegal.</li>
+        <li>No cryptocurrency mining, and no selling or renting of your servers.</li>
+        <li>Keep them secure: software up to date, SSH keys or strong passwords.</li>
+        <li>For the security of the network, we record the connections of every server (time, addresses, ports and
+          volume) for 3 months. We never record what they contain.</li>
+        <li>The service comes without any guarantee, and we make no backup of your servers: keep a copy of what
+          matters to you.</li>
+        <li>We may suspend a server that breaks these rules, without notice, and keep it as evidence.</li>
+      </ol>
+      <p class="muted">A question, or an abuse to report: contact@tekitup.net</p>
+      <div class="row end">
+        <button value="out" class="btn ghost" data-accept>Sign out</button>
+        <button value="ok" class="btn primary" data-accept>I accept</button>
+        <button value="read" class="btn" data-read>Close</button>
       </div>
     </form>
   </dialog>

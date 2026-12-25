@@ -49,7 +49,7 @@ const findTask = db.prepare('SELECT * FROM tasks WHERE upid = ? AND user_id = ?'
 
 // TekitUp: the student chooses, provision-fr-mlh1 makes the server. The same names are in its provision.py.
 const SYSTEMS = { 'ubuntu-26.04': 'Ubuntu 26.04 LTS', 'debian-13': 'Debian 13', 'almalinux-10': 'AlmaLinux 10' };
-const systemOf = db.prepare(`SELECT os, vm_size, ssh_keys, (SELECT COUNT(*) FROM vms WHERE user_id = users.id) < max_servers AS room
+const systemOf = db.prepare(`SELECT os, vm_size, ssh_keys, rules, (SELECT COUNT(*) FROM vms WHERE user_id = users.id) < max_servers AS room
   FROM users WHERE id = ?`);
 const saveKeys = db.prepare('UPDATE users SET ssh_keys = ? WHERE id = ?');
 // One change of size at a time for each person, a new server or a new size: the quota does not see what is only asked.
@@ -127,12 +127,14 @@ export function fixedIps({ ipconfig0, tags }) {
 /** TekitUp: a VM made by hand has the tag "cust". provision-fr-mlh1 doesn't know it and can't make it again. */
 export const isCustom = ({ tags }) => /(?:^|[;, ])cust(?=[;, ]|$)/.test(tags ?? '');
 
-/** TekitUp: a VM kept after an abuse report has the tag "seizure". Its owner sees it, and can do nothing with it. */
-const isSuspended = (guest) => /(?:^|[;, ])seizure(?=[;, ]|$)/.test(guest?.tags ?? '');
+/** TekitUp: a VM kept after an abuse report has the tag "seizure", or an admin just suspended it here. Its owner sees it, and can do nothing with it. */
+export const isSuspended = (guest, row) => !!row?.suspended || /(?:^|[;, ])seizure(?=[;, ]|$)/.test(guest?.tags ?? '');
+// TekitUp: the date of the usage rules in web/customer/index.html. Change it with the text: everybody is asked again.
+const RULES = '2026-12-25';
 
 async function hasSuspended(userId) {
   const guests = await clusterGuests();
-  return db.prepare('SELECT vmid FROM vms WHERE user_id = ?').all(userId).some(({ vmid }) => isSuspended(guests.get(vmid)));
+  return db.prepare('SELECT vmid, suspended FROM vms WHERE user_id = ?').all(userId).some((row) => isSuspended(guests.get(row.vmid), row));
 }
 
 const POWER_ACTIONS = {
@@ -181,7 +183,7 @@ async function readyGuest(row) {
     throw err;
   }
   const guest = await locateGuest(row.vmid);
-  if (isSuspended(guest)) throw Object.assign(new Error('This server is suspended'), { statusCode: 403 });
+  if (isSuspended(guest, row)) throw Object.assign(new Error('This server is suspended'), { statusCode: 403 });
   return { row, guest, path: guestPath(guest) };
 }
 
@@ -245,7 +247,7 @@ function summarize(row, guest) {
     distro: DISTRO.test(row.ostype) ? row.ostype : null,
     vmid: row.vmid,
     type: row.type,
-    state: isSuspended(guest) ? 'suspended' : row.remove ? 'deleting' : row.reinstall || row.setup ? 'creating' : row.state,
+    state: isSuspended(guest, row) ? 'suspended' : row.remove ? 'deleting' : row.reinstall || row.setup ? 'creating' : row.state,
     resizing: !!row.resize && row.resize !== 'full',
     sharedBy: row.owner_email ?? null,
     linkRequests: row.owner_email ? 0 : linkRequests.get(row.vmid).n,
@@ -351,11 +353,11 @@ export default async function vmRoutes(app) {
     // Version number only; commit, build date and update status stay admin-only.
     const panelVersion = config.showVersionToCustomers ? versionInfo.version : null;
     const backups = backupsAvailableFor(a.id);
-    const { os, vm_size: size, ssh_keys: sshKeys, room: left } = systemOf.get(a.id);
+    const { os, vm_size: size, ssh_keys: sshKeys, room: left, rules } = systemOf.get(a.id);
     const room = left && !(await hasSuspended(a.id).catch(() => false)); // refused below, even when Proxmox did not answer
     const [cores, memoryMb, diskGb] = (size ?? '').split(' ').map(Number);
     const asked = room && SYSTEMS[os] ? { distro: os.split('-')[0], system: SYSTEMS[os], cores, memoryMb, diskGb } : null;
-    const choice = { systems: room && (os === '' || os === 'full') ? SYSTEMS : null, system: (room && SYSTEMS[os]) || null, asked, room: !!room, full: os === 'full', limits: limitsOf(a), sshKeys: sshKeys ?? '', notice: currentNotice() };
+    const choice = { systems: room && (os === '' || os === 'full') ? SYSTEMS : null, system: (room && SYSTEMS[os]) || null, asked, room: !!room, full: os === 'full', limits: limitsOf(a), sshKeys: sshKeys ?? '', notice: currentNotice(), rulesAccepted: rules === RULES };
     if (!a.can_create) return { canCreate: false, network, vpn, tailscale, panelVersion, backups, ...choice };
     return {
       canCreate: true,
@@ -368,7 +370,14 @@ export default async function vmRoutes(app) {
       panelVersion,
       backups,
       notice: choice.notice,
+      rulesAccepted: choice.rulesAccepted,
     };
+  });
+
+  app.post('/api/rules', async (req) => {
+    db.prepare('UPDATE users SET rules = ? WHERE id = ?').run(RULES, req.account.id);
+    audit(req, null, 'rules_accepted', { rules: RULES });
+    return { rulesAccepted: true };
   });
 
   // Not in /api/account, which each open page asks for all the time: this reads the configuration of each server.

@@ -108,6 +108,34 @@ test('a seized server is shown, and nobody can use it', async () => {
   db.prepare("DELETE FROM vm_members WHERE vmid = 101 AND email = 'tom@example.com'").run();
 });
 
+test('an admin suspends a server: at once, and what its owner asked before is not done later', async () => {
+  const seen = async (who) => (await who.get('/api/vms')).json.find((v) => v.vmid === 101).state;
+  const suspend = (who, vmid, suspended) => who.put(`/api/admin/vms/${vmid}/suspended`, { suspended });
+  db.prepare("INSERT OR IGNORE INTO vm_members (vmid, email) VALUES (101, 'tom@example.com')").run();
+  db.prepare("UPDATE vms SET resize = '1 2048 32' WHERE vmid = 101").run();
+  assert.notEqual((await suspend(lena, 101, true)).status, 200);
+  assert.equal((await suspend(admin, 9999, true)).status, 404);
+  assert.equal((await suspend(admin, 101, true)).status, 200);
+  assert.deepEqual({ ...db.prepare('SELECT suspended, resize FROM vms WHERE vmid = 101').get() }, { suspended: 1, resize: null });
+  assert.deepEqual([await seen(lena), await seen(tom)], ['suspended', 'suspended']);
+  for (const who of [lena, tom]) assert.equal((await who.post('/api/vms/101/power/start')).status, 403);
+  assert.equal((await lena.get('/api/account')).json.room, false, 'and no other server');
+  const listed = (await admin.get('/api/admin/vms')).json.find((v) => v.vmid === 101);
+  assert.deepEqual([listed.suspended, listed.seized], [true, false]);
+  assert.equal((await suspend(admin, 101, false)).status, 200);
+  assert.equal(await seen(lena), 'ready');
+  db.prepare("DELETE FROM vm_members WHERE vmid = 101 AND email = 'tom@example.com'").run();
+});
+
+test('everybody accepts the usage rules once, and again when they change', async () => {
+  const accepted = async (who) => (await who.get('/api/account')).json.rulesAccepted;
+  assert.deepEqual([await accepted(lena), await accepted(eve)], [false, false]);
+  assert.equal((await lena.post('/api/rules', {})).status, 200);
+  assert.deepEqual([await accepted(lena), await accepted(eve)], [true, false]);
+  db.prepare("UPDATE users SET rules = 'an older text' WHERE id = ?").run(lena.userId);
+  assert.equal(await accepted(lena), false);
+});
+
 test('a new system is "being set up" until its guest agent answers, 15 minutes at most', async () => {
   const setup = (seconds) => db.prepare('UPDATE vms SET setup = ? WHERE vmid = 102').run(Math.floor(Date.now() / 1000) - seconds);
   const state = async () => (await tom.get('/api/vms')).json.find((v) => v.vmid === 102);

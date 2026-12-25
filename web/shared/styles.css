@@ -1059,6 +1059,9 @@ dialog {
   box-shadow: 0 20px 50px rgb(15 23 32 / 0.25);
 }
 dialog#limits { max-width: min(540px, calc(100vw - 32px)); }
+dialog#rules { max-width: min(640px, calc(100vw - 32px)); }
+dialog#rules ol { margin: 0 0 20px; padding-left: 22px; }
+dialog#rules li { margin-bottom: 8px; }
 dialog::backdrop { background: rgb(15 23 32 / 0.5); backdrop-filter: blur(2px); }
 dialog p { margin: 0 0 20px; }
 #prompt label { font-weight: 600; }

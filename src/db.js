@@ -152,12 +152,18 @@ addColumn('users', 'deleting', 'INTEGER NOT NULL DEFAULT 0');
 //   vms.setup       when a new system started (Unix time), until cloud-init is done with it.
 //   vms.resize      "cores MB GB" asked for this server, until it is done. 'full': there was no room for this size.
 //   vms.remove      1: the owner asked to delete it. The row goes away when it is done.
+//   vms.suspended   1: an admin suspended it, for an abuse report. Its owner can do nothing with it, at once.
+//                   provision-fr-mlh1 stops it and gives it the tag "seizure". Stays 1 until the admin lifts it here,
+//                   and the tag stays until they remove it in Proxmox: the panel alone cannot give a server back.
 //   vm_links        accepted: both owners want it. open: the firewall lets them through.
 // One at a time for each person, a new server or a new size: CREATING and RESIZING in routes/vms.js.
 addColumn('users', 'os', 'TEXT');
 addColumn('vms', 'reinstall', 'TEXT');
 addColumn('users', 'ssh_keys', 'TEXT');
 addColumn('users', 'vm_size', 'TEXT');
+addColumn('vms', 'suspended', 'INTEGER NOT NULL DEFAULT 0');
+// TekitUp: the usage rules that this person accepted: RULES in routes/vms.js. NULL: none yet.
+addColumn('users', 'rules', 'TEXT');
 addColumn('users', 'deletion_error', 'TEXT');
 
 // Proxmox OS type of each server (e.g. "win11", "l26"), remembered so lists and

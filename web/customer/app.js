@@ -2293,6 +2293,16 @@ function openAccount() {
 $('#nav-account').addEventListener('click', openAccount);
 
 // ---------- boot -----------------------------------------------------------
+/** TekitUp: the usage rules, to accept before anything else, or to read again. Answers "ok", "out", or "" after Escape. */
+function showRules(reading) {
+  const dialog = $('#rules');
+  for (const button of dialog.querySelectorAll('button')) button.hidden = reading !== ('read' in button.dataset);
+  dialog.returnValue = '';
+  dialog.showModal();
+  return new Promise((resolve) => { dialog.addEventListener('close', () => resolve(dialog.returnValue), { once: true }); });
+}
+$('#show-rules').addEventListener('click', () => showRules(true));
+
 async function startApp(me) {
   await brandReady; // product name and own OS icons before the first render
   state.me = me;
@@ -2305,6 +2315,11 @@ async function startApp(me) {
   pv.hidden = !state.account.panelVersion;
   pv.textContent = state.account.panelVersion ? `Version ${state.account.panelVersion}` : '';
   renderNotice();
+  while (!state.account.rulesAccepted) {
+    const answer = await showRules(false);
+    if (answer === 'out') { $('#logout').click(); return; }
+    if (answer === 'ok') await api('/api/rules', { method: 'POST' }).then((r) => Object.assign(state.account, r), fail);
+  }
   await loadList().catch(fail);
   state.newUntil = Date.now() + 60_000;
   setTimeout(() => { if (state.view === 'overview' && !state.vms.length && !state.account.systems) renderHome(); }, 60_100);

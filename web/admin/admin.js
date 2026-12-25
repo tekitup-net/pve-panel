@@ -25,6 +25,9 @@ const ACTION_LABELS = {
   admin_vm_assign: 'Assigned server',
   admin_vm_unassign: 'Unassigned server',
   admin_vm_rename: 'Renamed server',
+  admin_vm_suspend: 'Suspended server',
+  admin_vm_unsuspend: 'Lifted suspension',
+  rules_accepted: 'Accepted the usage rules',
   admin_login: 'Signed in to administration',
   admin_login_failed: 'Failed administration sign-in',
   admin_limits: 'Changed limits',
@@ -237,6 +240,7 @@ export function createAdmin({ root, api, toast, fail, confirmAction, promptText,
       ${b('reboot', 'restart', 'Restart', idle && on && v.state === 'ready')}
       ${b('stop', 'stop', 'Force stop', idle && on && v.state === 'ready')}
       ${b('expiry', 'clock', 'Expiry', true)}
+      ${b('suspend', 'shield', v.suspended ? 'Lift suspension' : 'Suspend', true, v.suspended ? '' : 'danger')}
       ${b('delete', 'trash', 'Delete server', idle, 'danger')}
     </span>`;
   }
@@ -269,6 +273,19 @@ export function createAdmin({ root, api, toast, fail, confirmAction, promptText,
 
   async function serverAction(vm, action) {
     if (action === 'expiry') { editServerExpiry(vm); return; }
+    if (action === 'suspend') {
+      // TekitUp
+      const text = vm.suspended
+        ? `Lift the suspension of ${vm.name}? ${vm.owner} gets it back only once you have also removed the tag "seizure" in Proxmox.`
+        : `Suspend ${vm.name}? It is stopped at once. ${vm.owner} can do nothing with it and gets no other server. What they asked for it is cancelled.`;
+      if (!(await confirmAction(text, vm.suspended ? 'Lift suspension' : 'Suspend'))) return;
+      try {
+        await api(`/api/admin/vms/${vm.vmid}/suspended`, { method: 'PUT', body: { suspended: !vm.suspended } });
+        toast(vm.suspended ? `Now remove the tag "seizure" of ${vm.name} in Proxmox` : `${vm.name} suspended`);
+        await load({ quiet: true });
+      } catch (err) { fail(err); }
+      return;
+    }
     if (action === 'delete') {
       const answer = await promptText(`Type ${vm.vmid} to delete “${vm.name}” of ${vm.owner}`, {
         hint: 'The server is stopped if needed and deleted with its disks and snapshots. The customer loses it immediately.',
@@ -327,6 +344,7 @@ export function createAdmin({ root, api, toast, fail, confirmAction, promptText,
           ${v.state === 'creating' ? '<span class="tag">being created</span>' : ''}
           ${v.state === 'deleting' ? '<span class="tag">being deleted</span>' : ''}
           ${v.state === 'failed' ? '<span class="tag warn">setup failed</span>' : ''}
+          ${v.suspended || v.seized ? '<span class="tag warn">suspended</span>' : ''}
           ${v.createdByCustomer ? '<span class="tag">created by customer</span>' : ''}
           ${expiryTag(v)}
         </td>

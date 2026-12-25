@@ -24,6 +24,7 @@ import { containerImages, containerStorages, forgetImageCache } from '../contain
 import { networkOf, allNetworks } from '../network.js';
 import { adminOverview, removeDevice, syncGateway } from '../vpn.js';
 import { config } from '../config.js';
+import { isSuspended } from './vms.js';
 
 const PASSWORD = { type: 'string', minLength: 12, maxLength: 200 };
 
@@ -308,6 +309,7 @@ export default async function adminRoutes(app) {
           userId: o?.user_id ?? null, owner: o?.email ?? null, label: o?.label ?? null,
           state: o?.state ?? null, createdByCustomer: !!o?.created_by_customer,
           expiry: o ? expiryInfo(o, expSettings) : null, expiryManual: !!o?.expiry_manual,
+          suspended: !!o?.suspended, seized: isSuspended(g),
         };
       });
     // Assignments whose guest no longer exists in the cluster (deleted in PVE)
@@ -316,7 +318,7 @@ export default async function adminRoutes(app) {
         list.push({ vmid, name: '', node: null, type: null, status: 'missing',
           userId: o.user_id, owner: o.email, label: o.label,
           state: o.state, createdByCustomer: !!o.created_by_customer,
-          expiry: expiryInfo(o, expSettings), expiryManual: !!o.expiry_manual });
+          expiry: expiryInfo(o, expSettings), expiryManual: !!o.expiry_manual, suspended: !!o.suspended, seized: false });
       }
     }
     return list.sort((a, b) => a.vmid - b.vmid);
@@ -354,6 +356,22 @@ export default async function adminRoutes(app) {
 
   // ---- Expiry ------------------------------------------------------------------
   // Set a date (ISO or YYYY-MM-DD), extend by days, or remove (expiresAt: null).
+  // TekitUp: for an abuse report. The owner is blocked at once; provision-fr-mlh1 stops the server and gives it the
+  // tag "seizure", which only an admin removes, in Proxmox.
+  app.put('/api/admin/vms/:vmid/suspended', {
+    schema: { body: { type: 'object', required: ['suspended'], additionalProperties: false, properties: { suspended: { type: 'boolean' } } } },
+  }, async (req, reply) => {
+    const vmid = Number(req.params.vmid);
+    const { suspended } = req.body;
+    // What its owner asked before is not done later, when the server is given back.
+    const forget = suspended ? ', reinstall = NULL, resize = NULL, remove = 0' : '';
+    if (!db.prepare(`UPDATE vms SET suspended = ?${forget} WHERE vmid = ?`).run(suspended ? 1 : 0, vmid).changes) {
+      return reply.code(404).send({ error: 'This server is not assigned to a customer' });
+    }
+    audit(req, vmid, suspended ? 'admin_vm_suspend' : 'admin_vm_unsuspend');
+    return { suspended };
+  });
+
   app.put('/api/admin/vms/:vmid/expiry', {
     schema: {
       body: {
