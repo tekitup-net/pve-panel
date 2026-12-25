@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { DatabaseSync } from 'node:sqlite';
-import { startStack } from '../support/stack.mjs';
+import { startStack, waitFor } from '../support/stack.mjs';
 
 let stack;
 let lena;
@@ -113,9 +113,17 @@ test('the owner renames and deletes, someone it is shared with does not', async 
   assert.notEqual((await lena.get('/api/vms')).json[0].name, '');
 
   const vm = stack.mock.vms.get(101);
-  vm.status = 'running';
+  const usual = vm.name;
+  vm.name = 'lena-example-com-Microsoft-SSO-2';
+  await waitFor(async () => (await lena.get('/api/vms')).json[0].name === 'vps-101', { what: 'the short name' });
+  vm.name = usual;
+  vm.late = 'stopped'; // the list of Proxmox is a few seconds late
+  await lena.post('/api/vms/101/power/start');
+  await waitFor(async () => (await lena.get('/api/vms')).json[0].status === 'running', { what: 'the real status in the list' });
   assert.equal((await lena.del('/api/vms/101')).status, 409);
-  vm.status = 'stopped';
+  vm.late = 'running';
+  await lena.post('/api/vms/101/power/stop');
+  await waitFor(async () => (await lena.get('/api/vms')).json[0].status === 'stopped', { what: 'the real status in the list' });
   vm.cfg.tags = 'cust';
   assert.equal((await lena.del('/api/vms/101')).status, 409, 'made by hand');
   assert.equal(await resize(lena, 101, { cores: 1 }), 409, 'made by hand');

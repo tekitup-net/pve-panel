@@ -176,7 +176,12 @@ async function readyGuest(row) {
   return { row, guest, path: guestPath(guest) };
 }
 
+// TekitUp: the list of Proxmox is up to 10 s late. For a while after an action, ask the server itself.
+const ACTED_MS = 3 * 60_000;
+const acted = new Map(); // vmid -> time of the last action
+
 function recordTask(req, guest, upid, action) {
+  acted.set(guest.vmid, Date.now());
   const isTask = typeof upid === 'string' && upid.startsWith('UPID:');
   if (isTask) insertTask.run(upid, req.account.id, guest.vmid, guest.node, action);
   audit(req, guest.vmid, action);
@@ -222,6 +227,9 @@ function badSshKeys(keys) {
     .some((l) => l.trim() && !/^(ssh-(rsa|ed25519|dss)|ecdsa-sha2-|sk-)\S*\s+\S+/.test(l.trim()));
 }
 
+// TekitUp: the VMs made before 26 December 2026 have the address of their owner in their name.
+const nameOf = (guest) => (/-Microsoft-SSO(-\d+)?$/i.test(guest?.name) ? `vps-${guest.vmid}` : guest?.name);
+
 function summarize(row, guest) {
   return {
     os: osOf(row, guest?.ostype),
@@ -237,7 +245,7 @@ function summarize(row, guest) {
     deletable: !!row.created_by_customer && !row.owner_email,
     reinstallable: !!row.created_by_customer && !row.owner_email,
     expiry: expiryInfo(row, expirySettings()),
-    name: row.label || guest?.name || (row.spec && JSON.parse(row.spec).hostname) || `Server ${row.vmid}`,
+    name: row.label || nameOf(guest) || (row.spec && JSON.parse(row.spec).hostname) || `Server ${row.vmid}`,
     hostname: guest?.name ?? null,
     status: guest?.status ?? 'unknown',
     cpu: guest?.cpu ?? 0,
@@ -270,11 +278,11 @@ async function guestIps(path) {
 
 /** TekitUp: a server that provision-fr-mlh1 can change, with its configuration. */
 async function ourServer(req) {
-  await clusterGuests(true); // not a server that was stopped a few seconds ago and runs again
   const { row, guest, path } = await ownedGuest(req);
-  const cfg = await pve.get(`${path}/config`);
+  // The status from the server itself: the list of Proxmox is late, see "acted".
+  const [cfg, { status }] = await Promise.all([pve.get(`${path}/config`), pve.get(`${path}/status/current`)]);
   if (isCustom(cfg) || guest.type !== 'qemu') throw conflict('This server was made for you by hand. Ask us to change it.');
-  return { row, cfg, status: guest.status };
+  return { row, cfg, status };
 }
 
 async function askForSize(req) {
@@ -316,7 +324,12 @@ export default async function vmRoutes(app) {
       endSetup.run(r.vmid);
       r.setup = null;
     }));
-    return rows.map((row) => summarize(row, guests.get(row.vmid)));
+    return Promise.all(rows.map(async (row) => {
+      const guest = guests.get(row.vmid);
+      if (!guest || !(Date.now() - acted.get(row.vmid) < ACTED_MS)) return summarize(row, guest);
+      const now = await pve.get(`${guestPath(guest)}/status/current`).catch(() => guest);
+      return summarize(row, { ...guest, status: now.status });
+    }));
   });
 
   // ---- Self-service creation ---------------------------------------------
