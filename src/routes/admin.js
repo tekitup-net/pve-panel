@@ -24,7 +24,7 @@ import { containerImages, containerStorages, forgetImageCache } from '../contain
 import { networkOf, allNetworks } from '../network.js';
 import { adminOverview, removeDevice, syncGateway } from '../vpn.js';
 import { config } from '../config.js';
-import { isSuspended } from './vms.js';
+import { isSuspended, isCustom } from './vms.js';
 
 const PASSWORD = { type: 'string', minLength: 12, maxLength: 200 };
 
@@ -522,6 +522,17 @@ export default async function adminRoutes(app) {
     const { row, guest } = await customerServer(req);
     if (row.state === 'creating' || row.state === 'deleting') {
       return reply.code(409).send({ error: 'Wait until the current operation has finished' });
+    }
+    // TekitUp: the panel may not delete a VM in Proxmox. As for its owner, it asks provision-fr-mlh1.
+    if (!row.created_by_customer) {
+      // The list of Proxmox is a few seconds late: ask the server itself.
+      const [now, cfg] = await Promise.all([pve.get(`${guestPath(guest)}/status/current`), pve.get(`${guestPath(guest)}/config`)]);
+      if (now.status !== 'stopped') return reply.code(409).send({ error: 'Shut down the server before deleting it' });
+      if (isCustom(cfg)) return reply.code(409).send({ error: 'This server was made by hand: delete it in Proxmox' });
+      const asked = db.prepare("UPDATE vms SET remove = 1, resize = NULL, state = 'ready', error = NULL WHERE vmid = ? AND reinstall IS NULL").run(row.vmid);
+      if (!asked.changes) return reply.code(409).send({ error: 'Wait until the current operation has finished' });
+      audit(req, row.vmid, 'delete_asked');
+      return reply.code(202).send({ started: true });
     }
     const actor = { account: { id: req.account.id }, ip: req.ip };
     destroyServer(actor, guest.vmid).catch((err) => {

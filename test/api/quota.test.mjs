@@ -161,7 +161,14 @@ test('the owner renames and deletes, someone it is shared with does not', async 
   vm.cfg.tags = 'cust';
   assert.equal((await lena.del('/api/vms/101')).status, 409, 'made by hand');
   assert.equal(await resize(lena, 101, { cores: 1 }), 409, 'made by hand');
+  // An admin asks the same way: the panel may not delete a VM in Proxmox, where its last try failed.
+  assert.equal((await admin.del('/api/admin/vms/101/server')).status, 409, 'made by hand');
   vm.cfg.tags = '';
+  db.exec("UPDATE vms SET state = 'failed', error = 'Deleting failed' WHERE vmid = 101");
+  assert.equal((await admin.del('/api/admin/vms/101/server')).status, 202);
+  assert.deepEqual(one('SELECT remove, state, error FROM vms WHERE vmid = 101'), { remove: 1, state: 'ready', error: null });
+  assert.ok(stack.mock.vms.has(101), 'the panel itself erases nothing');
+  db.exec('UPDATE vms SET remove = 0 WHERE vmid = 101');
   assert.equal(row(101).remove, 0);
   assert.equal((await lena.del('/api/vms/101')).status, 202);
   assert.equal(row(101).remove, 1);
