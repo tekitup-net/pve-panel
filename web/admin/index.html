@@ -86,6 +86,8 @@
         </span>
       </label>
       <label id="lim-servers">Servers <input name="maxServers" type="number" min="0" max="1000" required></label>
+      <label>CI runners <input name="maxRunners" type="number" min="0" max="20" required>
+        <span class="hint">0: the service is closed for this person. Each runner is a machine of 2 cores and 4 GB, outside this quota.</span></label>
       <h3 class="small-head">Backups</h3>
       <label>Backups per server <input name="maxBackups" type="number" min="0" max="100" placeholder="Default from Settings">
         <span class="hint">Empty: the default under Settings, Backups. 0: no backups for this customer.</span></label>

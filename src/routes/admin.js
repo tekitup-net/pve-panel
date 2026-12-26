@@ -41,7 +41,7 @@ export default async function adminRoutes(app) {
   app.get('/api/admin/users', async () => {
     const users = db.prepare(`
       SELECT u.id, u.email, u.is_admin AS isAdmin, u.created_at AS createdAt,
-             u.can_create AS canCreate, u.max_servers AS maxServers, u.max_cores AS maxCores,
+             u.can_create AS canCreate, u.max_servers AS maxServers, u.max_runners AS maxRunners, u.max_cores AS maxCores,
              u.max_memory_mb AS maxMemoryMb, u.max_disk_gb AS maxDiskGb,
              u.deleting, u.deletion_error AS deletionError,
              u.os = 'refused' AND NOT EXISTS (SELECT 1 FROM students s WHERE s.email = lower(u.email)) AS notListed,
@@ -186,6 +186,7 @@ export default async function adminRoutes(app) {
           isAdmin: { type: 'boolean' },
           canCreate: { type: 'boolean' },
           maxServers: { type: 'integer', minimum: 0, maximum: 1000 },
+          maxRunners: { type: 'integer', minimum: 0, maximum: 20 },
           maxCores: { type: 'integer', minimum: 0, maximum: 10000 },
           maxMemoryMb: { type: 'integer', minimum: 0, maximum: 100 * 1024 * 1024 },
           maxDiskGb: { type: 'integer', minimum: 0, maximum: 1000 * 1024 },
@@ -259,7 +260,7 @@ export default async function adminRoutes(app) {
     }
 
     const limitFields = {
-      canCreate: 'can_create', maxServers: 'max_servers', maxCores: 'max_cores',
+      canCreate: 'can_create', maxServers: 'max_servers', maxRunners: 'max_runners', maxCores: 'max_cores',
       maxMemoryMb: 'max_memory_mb', maxDiskGb: 'max_disk_gb',
     };
     const changed = Object.keys(limitFields).filter((k) => k in req.body);
@@ -332,6 +333,9 @@ export default async function adminRoutes(app) {
       db.prepare(`SELECT v.*, u.email FROM vms v JOIN users u ON u.id = v.user_id`)
         .all().map((r) => [r.vmid, r])
     );
+    // TekitUp: the VM of a CI runner belongs to nobody here. The admin sees whose it is, and cannot give it as a server.
+    const runners = new Map(db.prepare(`SELECT r.vmid, u.email, r.forge, r.url FROM runners r JOIN users u ON u.id = r.user_id WHERE r.vmid IS NOT NULL`)
+      .all().map((r) => [r.vmid, { ...r }]));
     const expSettings = expirySettings();
     const guests = await clusterGuests(true);
     const list = [...guests.values()]
@@ -343,7 +347,7 @@ export default async function adminRoutes(app) {
           userId: o?.user_id ?? null, owner: o?.email ?? null, label: o?.label ?? null,
           state: o?.state ?? null, error: o?.error ?? null, createdByCustomer: !!o?.created_by_customer,
           expiry: o ? expiryInfo(o, expSettings) : null, expiryManual: !!o?.expiry_manual,
-          suspended: !!o?.suspended, seized: isSuspended(g),
+          suspended: !!o?.suspended, seized: isSuspended(g), runner: runners.get(Number(g.vmid)) ?? null,
         };
       });
     // Assignments whose guest no longer exists in the cluster (deleted in PVE)
@@ -370,6 +374,8 @@ export default async function adminRoutes(app) {
     const vmid = Number(req.params.vmid);
     const user = db.prepare('SELECT id, email FROM users WHERE id = ?').get(req.body.userId);
     if (!user) return badRequest(reply, 'That customer no longer exists');
+    // TekitUp: it holds what lets it run the jobs of its owner.
+    if (db.prepare('SELECT 1 FROM runners WHERE vmid = ?').get(vmid)) return badRequest(reply, 'This VM is a CI runner: it cannot be the server of somebody');
     const guest = await locateGuest(vmid);
     const label = req.body.label?.trim() || null;
     const previous = db.prepare('SELECT user_id FROM vms WHERE vmid = ?').get(vmid);

@@ -613,6 +613,20 @@ img.brand-logo { width: auto; max-width: 180px; object-fit: contain; }
 .table input.narrow { min-width: 110px; width: 130px; }
 .table .actions { text-align: right; white-space: nowrap; }
 .table .actions .btn { padding: 7px 10px; font-size: 13px; }
+/* TekitUp: the menu starts with the services, and each one shows how many the person has. */
+.nav-item .count { margin-left: auto; }
+/* On a phone a line of the table of runners becomes a block: forge, project, state, button. */
+@media (max-width: 700px) {
+  .runner-table thead { display: none; }
+  .runner-table tr { display: block; padding: 10px 0; }
+  .runner-table td { display: block; padding: 3px 16px; border: 0; overflow-wrap: anywhere; }
+  .runner-table tr + tr { border-top: 1px solid var(--line); }
+}
+/* TekitUp: the form of a CI runner */
+.runner-form { display: grid; gap: 14px; max-width: 720px; }
+.runner-form .choices { grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); }
+.forge-logo { display: inline-flex; gap: 8px; align-items: center; }
+.runner-form .hint { display: block; margin-top: 6px; }
 /* TekitUp: a customer has one more button, Approve: they go on a second line and none is cut. */
 .table tr[data-user] .actions { white-space: normal; }
 .table tr[data-user] .actions .btn { margin: 2px 0; }

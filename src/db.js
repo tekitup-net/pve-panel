@@ -159,6 +159,18 @@ addColumn('users', 'deleting', 'INTEGER NOT NULL DEFAULT 0');
 //   vm_links        accepted: both owners want it. open: the firewall lets them through.
 // One at a time for each person, a new server or a new size: CREATING and RESIZING in routes/vms.js.
 addColumn('users', 'os', 'TEXT');
+// TekitUp: CI runners, see routes/runners.js. vmid and address: set by provision-fr-mlh1 when the VM exists.
+// state: asked, starting, online, failed, deleting. token: from the forge, erased as soon as the runner has used it.
+// 0: the service is not open for this person. An admin opens it under Limits.
+addColumn('users', 'max_runners', 'INTEGER NOT NULL DEFAULT 0');
+db.exec(`CREATE TABLE IF NOT EXISTS runners (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  forge TEXT NOT NULL, url TEXT NOT NULL, token TEXT,
+  vmid INTEGER, address TEXT,
+  state TEXT NOT NULL DEFAULT 'asked', error TEXT,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+)`);
 // TekitUp: the list of members, kept in the Members tab. provision-fr-mlh1 reads it and makes servers for these people only.
 db.exec('CREATE TABLE IF NOT EXISTS students (email TEXT PRIMARY KEY, added_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)');
 addColumn('vms', 'reinstall', 'TEXT');

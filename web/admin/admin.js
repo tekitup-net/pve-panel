@@ -63,6 +63,8 @@ const ACTION_LABELS = {
   admin_vm_count: 'Changed number of servers',
   size_asked: 'Asked to change the size of a server',
   delete_asked: 'Asked to delete a server',
+  runner_asked: 'Asked for a CI runner',
+  runner_delete_asked: 'Asked to delete a CI runner',
   admin_students_added: 'Added to the list of members',
   admin_student_removed: 'Removed from the list of members',
   server_renamed: 'Renamed a server',
@@ -389,7 +391,7 @@ export function createAdmin({ root, api, toast, fail, confirmAction, promptText,
     const rows = st.vms.filter((v) => !q
       || String(v.vmid).includes(q)
       || v.name.toLowerCase().includes(q)
-      || (v.owner ?? '').toLowerCase().includes(q)
+      || (v.owner ?? v.runner?.email ?? '').toLowerCase().includes(q)
       || (v.label ?? '').toLowerCase().includes(q));
 
     const options = (selected) => `
@@ -404,6 +406,7 @@ export function createAdmin({ root, api, toast, fail, confirmAction, promptText,
           <span class="led ${v.status === 'running' ? 'running' : ''}" title="${esc(v.status)}"></span>
           ${esc(v.name) || '<span class="muted">–</span>'}
           ${v.type === 'lxc' ? '<span class="tag">container</span>' : ''}
+          ${v.runner ? `<span class="tag" title="${esc(v.runner.url)}">CI runner of ${esc(v.runner.email)}</span>` : ''}
           ${v.status === 'missing' ? '<span class="tag warn">deleted in Proxmox</span>' : ''}
           ${v.state === 'creating' ? '<span class="tag">being created</span>' : ''}
           ${v.state === 'deleting' ? '<span class="tag">being deleted</span>' : ''}
@@ -414,7 +417,7 @@ export function createAdmin({ root, api, toast, fail, confirmAction, promptText,
         </td>
         <td class="muted">${esc(v.node ?? '–')}</td>
         <td>
-          <select data-owner aria-label="Customer for server ${v.vmid}" ${v.status === 'missing' && !v.userId ? 'disabled' : ''}>
+          <select data-owner aria-label="Customer for server ${v.vmid}" ${v.runner || (v.status === 'missing' && !v.userId) ? 'disabled' : ''}>
             ${options(v.userId)}
           </select>
         </td>
@@ -732,6 +735,7 @@ export function createAdmin({ root, api, toast, fail, confirmAction, promptText,
     form.canCreate.onchange = showServers;
     showServers();
     form.maxServers.value = user.maxServers;
+    form.maxRunners.value = user.maxRunners;
     form.maxCores.value = user.maxCores;
     form.maxMemoryGb.value = +(user.maxMemoryMb / 1024).toFixed(1);
     form.maxDiskGb.value = user.maxDiskGb;
@@ -752,6 +756,7 @@ export function createAdmin({ root, api, toast, fail, confirmAction, promptText,
             body: {
               canCreate: form.canCreate.checked,
               ...(form.canCreate.checked ? { maxServers: Number(form.maxServers.value) } : {}),
+              maxRunners: Number(form.maxRunners.value),
               maxCores: Number(form.maxCores.value),
               maxMemoryMb: Math.round(Number(form.maxMemoryGb.value) * 1024),
               maxDiskGb: Number(form.maxDiskGb.value),

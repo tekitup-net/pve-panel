@@ -58,10 +58,13 @@
         </button>
       </div>
       <div id="side-nav" class="side-nav">
-        <nav id="rack-actions" class="nav" aria-label="Main"></nav>
+        <!-- TekitUp: one line for each service, then what the service that is open holds. -->
+        <h2 class="side-label">Services</h2>
+        <nav id="rack-actions" class="nav" aria-label="Services"></nav>
         <div class="side-section">
-          <h2 class="side-label">Servers <span id="vm-count" class="count"></span></h2>
+          <h2 class="side-label" id="list-label">Your servers</h2>
           <ul id="vm-list" class="units"></ul>
+          <ul id="runner-units" class="units" hidden></ul>
         </div>
         <div class="side-foot">
           <nav class="side-links" aria-label="Network tools">

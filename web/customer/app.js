@@ -140,15 +140,31 @@ const statusWord = (vm) => STATE_TEXT[vm.state]
 
 function renderList() {
   $('#rack-actions').innerHTML = [
-    `<button class="nav-item" id="nav-overview" aria-current="${state.view === 'overview'}">${icon('overview')}<span>Overview</span></button>`,
+    // TekitUp: the services, each with how many the person has. Under them, the list of the one that is open.
+    `<button class="nav-item" id="nav-overview" aria-current="${!['runners', 'vpn', 'account'].includes(state.view)}">${icon('server')}<span>Servers</span><span class="count">${state.vms.length || ''}</span></button>`,
+    `<button class="nav-item" id="nav-runners" aria-current="${state.view === 'runners'}">${icon('play')}<span>CI runners</span><span class="count">${state.runners?.runners.length || ''}</span></button>`,
     state.account.canCreate
       ? `<button class="nav-item" id="new-server" aria-current="${state.view === 'create'}">${icon('plus')}<span>New server</span></button>` : '',
     state.account.vpn?.enabled
       ? `<button class="nav-item" id="vpn-access" aria-current="${state.view === 'vpn'}">${icon('shield')}<span>VPN access</span></button>` : '',
   ].join('');
 
+  const runners = state.view === 'runners';
+  $('#list-label').textContent = runners ? 'Your runners' : 'Your servers';
+  $('#vm-list').hidden = runners;
+  $('#runner-units').hidden = !runners;
+  $('#runner-units').innerHTML = (state.runners?.runners ?? []).map((r) => `
+      <li>
+        <div class="unit">
+          <span class="unit-glyph status-${{ online: 'running', failed: 'failed' }[r.state] ?? 'busy'}">${osIcon(FORGES[r.forge]?.icons[0], 18)}<i class="led"></i></span>
+          <span class="unit-text">
+            <span class="unit-name">${esc(r.url.replace(/^https:\/\//, '').split('/').slice(-2).join('/'))}</span>
+            <span class="unit-meta">${esc(RUNNER_STATE[r.state]?.[1] ?? r.state)}</span>
+          </span>
+        </div>
+      </li>`).join('') || '<li class="side-empty">No runners yet</li>';
+
   const { asked } = state.account;
-  $('#vm-count').textContent = state.vms.length ? String(state.vms.length) : '';
   $('#vm-list').innerHTML = state.vms.length || asked ? state.vms.map((vm) => `
       <li>
         <button class="unit" data-vmid="${vm.vmid}" aria-current="${state.view === 'server' && vm.vmid === state.selected}">
@@ -174,7 +190,11 @@ $('#vm-list').addEventListener('click', (e) => {
 });
 
 // ---------- overview ---------------------------------------------------------
+// TekitUp: the panel opens on the service that the person used last.
+const lastService = (name) => { try { if (name) localStorage.setItem('service', name); return localStorage.getItem('service'); } catch { return null; } };
+
 async function openHome() {
+  lastService('servers');
   state.view = 'overview';
   state.selected = null;
   state.choosing = false;
@@ -347,7 +367,7 @@ function renderHome() {
     <div class="page">
       <header class="page-head">
         <div>
-          <h1>Overview</h1>
+          <h1>Servers</h1>
           <p class="lede">${lede}</p>
           ${state.account.refused && !n ? `<div class="notice warn" role="alert"><p><strong>Your account is not on our list of members.</strong>
             You cannot create a server yet. Ask us on Discord to be added: this page then offers you one.</p></div>` : ''}
@@ -463,7 +483,7 @@ async function loadDetail() {
 
 const crumbs = () => `
   <nav class="crumbs" aria-label="Breadcrumb">
-    <button class="link-btn" data-open="overview">${icon('back', { size: 16 })}<span>Overview</span></button>
+    <button class="link-btn" data-open="overview">${icon('back', { size: 16 })}<span>Servers</span></button>
   </nav>`;
 
 function renderPending(vm) {
@@ -790,7 +810,7 @@ async function renderSnapshots(body) {
             <button class="btn" data-rollback="${esc(s.name)}" ${busy ? 'disabled' : ''}>Roll back</button>
             <button class="btn danger" data-delsnap="${esc(s.name)}" ${busy ? 'disabled' : ''}>Delete</button>
           </li>`).join('')}
-      </ul>` : '<p class="muted">No snapshots yet. Take one before risky changes so you can return to this point.</p>'}
+      </ul>` : '<p class="muted">No snapshots yet.</p>'}
 
     <form id="snap-form" class="snap-form">
       <label>Name <input name="name" required pattern="[A-Za-z][A-Za-z0-9_\\-]{1,39}" placeholder="before-upgrade"></label>
@@ -801,8 +821,8 @@ async function renderSnapshots(body) {
           <input type="checkbox" name="includeRam" ${running ? 'checked' : ''} ${running ? '' : 'disabled'}>
           <span>Include RAM
             <span class="muted">${running
-              ? 'Saves the running state so a rollback resumes exactly where it was. Uses extra disk space equal to the memory in use.'
-              : 'Only available while the server is running.'}</span>
+              ? 'Keeps what is running.'
+              : 'Only while the server is running.'}</span>
           </span>
         </label>` : ''}
     </form>`;
@@ -815,8 +835,7 @@ function renderSharing(body) {
     <p>${esc(sharedBy)} shares this server with you. You can start it, stop it and use its console.</p>
     <button class="btn danger" data-unshare="${esc(state.me.email)}">Leave this server</button>` : `
     <h2>Sharing</h2>
-    <p>The people below see this server in their panel. They can start it, stop it and use its console,
-      so they can change everything on it. Only you can reinstall it, use its snapshots and share it.</p>
+    <p>They sign in to the panel and can start, stop and use this server. Only you can reinstall or share it.</p>
     <form class="with-button share-form" id="share-form">
       <input type="email" name="email" required maxlength="254" placeholder="first.last@epitech.eu" aria-label="Email address">
       <button class="btn primary">Share</button>
@@ -824,18 +843,14 @@ function renderSharing(body) {
     ${members.length ? `<ul class="members">${members.map((email) => `
       <li><span>${esc(email)}</span><button class="btn" data-unshare="${esc(email)}">Remove</button></li>`).join('')}</ul>`
       : '<p class="muted">Not shared with anybody.</p>'}
-    <p class="muted">No email is sent: tell them to sign in to the panel. Removing someone does not remove the SSH keys
-      they added on the server.</p>
     <section class="links">
       <h2>Connected servers</h2>
-      <p>Your own servers are connected to each other when they are created. They can't reach the ones of other people,
-        for security. To connect to one of these, type its number: its owner has to accept, and sees your email address. This server is number <strong>${state.selected}</strong>.</p>
+      <p>Type the number of another server to connect the two over IPv6. Its owner must accept, and sees your email. This server is number <strong>${state.selected}</strong>.</p>
       <form class="with-button share-form" id="link-form">
         <input type="number" name="vmid" required min="100" placeholder="1042" aria-label="Number of the other server">
         <button class="btn primary">Connect</button>
       </form>
       <div id="link-list"></div>
-      <p class="muted">They can then reach each other on every port, with their IPv6 addresses only.</p>
     </section>`;
   if (!sharedBy) renderLinks();
 }
@@ -1101,7 +1116,7 @@ $('#detail').addEventListener('click', async (e) => {
   if (t.dataset.unshare) {
     const email = t.dataset.unshare;
     const leaving = !!state.detail.sharedBy;
-    if (!(await confirmAction(leaving ? 'Leave this server? Only its owner can share it with you again.' : `Stop sharing with ${email}?`, leaving ? 'Leave' : 'Remove'))) return;
+    if (!(await confirmAction(leaving ? 'Leave this server? Only its owner can share it with you again.' : `Stop sharing with ${email}? The SSH keys they added stay on the server.`, leaving ? 'Leave' : 'Remove'))) return;
     try {
       const { members } = await api(`/api/vms/${vmid}/members/${encodeURIComponent(email)}`, { method: 'DELETE' });
       if (leaving) { await loadList(); await openHome(); return; }
@@ -2078,6 +2093,156 @@ $('#rack-actions').addEventListener('click', (e) => {
   if (e.target.closest('#nav-overview')) openHome();
   if (e.target.closest('#new-server')) openCreate();
   if (e.target.closest('#vpn-access')) openVpn();
+  if (e.target.closest('#nav-runners')) openRunners();
+});
+
+// ---------- CI runners (TekitUp) ----------------------------------------------
+// A service beside the servers: a machine of ours that runs the jobs of one project, and that nobody signs in to.
+// url: what the forge wants, see web/customer/runner-setup.sh.
+// icons: their logos, in web/shared/icons.js. help: where the forge gives the token.
+const FORGES = {
+  github: { label: 'GitHub', icons: ['github'], url: 'Repository', example: 'https://github.com/you/project', token: 'Registration token',
+    help: 'Settings → Actions → Runners → New self-hosted runner' },
+  gitlab: { label: 'GitLab', icons: ['gitlab'], url: 'Address', example: 'https://gitlab.com', token: 'glrt-…',
+    help: 'Settings → CI/CD → Runners → New project runner' },
+  forgejo: { label: 'Forgejo / Codeberg', icons: ['forgejo', 'codeberg'], url: 'Address', example: 'https://codeberg.org', token: 'Registration token',
+    help: 'Settings → Actions → Runners → Create new runner' },
+  gitea: { label: 'Gitea', icons: ['gitea'], url: 'Address', example: 'https://gitea.com', token: 'Registration token',
+    help: 'Settings → Actions → Runners → Create new runner' },
+};
+const forgeLogo = (forge, size) => `<span class="forge-logo" title="${esc(FORGES[forge]?.label ?? forge)}">${(FORGES[forge]?.icons ?? []).map((i) => osIcon(i, size)).join('')}<span class="sr-only">${esc(FORGES[forge]?.label ?? forge)}</span></span>`;
+const RUNNER_STATE = {
+  asked: ['pill-busy', 'Waiting for a machine…'], starting: ['pill-busy', 'Starting, a few minutes…'], online: ['pill-running', 'Online'],
+  failed: ['pill-failed', 'Failed'], deleting: ['pill-busy', 'Deleting…'],
+};
+
+async function openRunners() {
+  lastService('runners');
+  state.view = 'runners';
+  history.replaceState(null, '', '#runners');
+  renderList();
+  $('#detail').innerHTML = '<div class="detail-inner"><p class="muted">Loading…</p></div>';
+  await loadRunners(true);
+}
+
+/** whole: the form too. Without it only the list is drawn again: someone may be typing a token. */
+async function loadRunners(whole = false) {
+  try {
+    const before = JSON.stringify(state.runners);
+    state.runners = await api('/api/runners');
+    if (state.view !== 'runners') return;
+    if (whole || !$('#runner-list')) renderRunners();
+    else if (before !== JSON.stringify(state.runners)) { renderRunnerList(); renderRunnerForm(); }
+    if (before !== JSON.stringify(state.runners)) renderList(); // their number, in the menu
+  } catch (err) { fail(err); }
+}
+
+function renderRunners() {
+  $('#detail').innerHTML = `
+    <div class="detail-inner">
+      <div class="detail-head"><div>
+        <h1>CI runners</h1>
+        <p class="muted plan-line">Your own CI machine: 2 cores, 4 GB, 30 GB disk, Docker.</p>
+      </div></div>
+      <div id="runner-list"></div>
+      <h2 class="h2">Start a runner</h2>
+      <div id="runner-new"></div>
+    </div>`;
+  renderRunnerList();
+  renderRunnerForm();
+}
+
+function renderRunnerList() {
+  const { runners } = state.runners;
+  $('#runner-list').innerHTML = runners.length ? `
+    <div class="table-wrap">
+      <table class="table runner-table">
+        <thead><tr><th>Forge</th><th>Project</th><th>State</th><th>Started</th><th><span class="sr-only">Delete</span></th></tr></thead>
+        <tbody>
+          ${runners.map((r) => `
+            <tr>
+              <td>${forgeLogo(r.forge, 22)}</td>
+              <td class="mono">${esc(r.url.replace(/^https:\/\//, ''))}</td>
+              <td><span class="pill ${RUNNER_STATE[r.state]?.[0] ?? ''}">${esc(RUNNER_STATE[r.state]?.[1] ?? r.state)}</span>
+                ${r.error ? `<div class="small muted">${esc(r.error)}</div>` : ''}</td>
+              <td class="muted">${new Date(`${r.createdAt.replace(' ', 'T')}Z`).toLocaleDateString()}</td>
+              <td class="actions">${r.state === 'deleting' ? '' : `<button class="btn danger" data-delete-runner="${r.id}">Delete</button>`}</td>
+            </tr>`).join('')}
+        </tbody>
+      </table>
+    </div>` : '<p class="muted">No runners yet.</p>';
+}
+
+function renderRunnerForm() {
+  const { runners, max, member } = state.runners;
+  if (!member) {
+    $('#runner-new').innerHTML = '<p class="muted">Your account is not on our list of members: ask us on Discord to be added.</p>';
+  } else if (!max) {
+    $('#runner-new').innerHTML = '<p class="muted">CI runners are not open for your account yet: ask us on Discord.</p>';
+  } else if (runners.length >= max) {
+    $('#runner-new').innerHTML = `<p class="muted">You have ${runners.length} of ${max} runner${max === 1 ? '' : 's'}. Delete one to start another.</p>`;
+  } else if (!$('#runner-form')) {
+    $('#runner-new').innerHTML = `
+      <form id="runner-form" class="runner-form" novalidate autocomplete="off">
+        <div class="choices" role="radiogroup" aria-label="Forge">
+          ${Object.entries(FORGES).map(([id, f], i) => `
+            <label class="choice">
+              <input type="radio" name="forge" value="${id}" ${i ? '' : 'checked'}>
+              <span class="os-tile choice-ico os-linux">${osIcon(f.icons[0], 18)}</span>
+              <span><strong>${esc(f.label)}</strong></span>
+            </label>`).join('')}
+        </div>
+        <label><span id="runner-url-label"></span>
+          <input name="url" type="url" required maxlength="300" spellcheck="false">
+        </label>
+        <label>Token
+          <input name="token" required maxlength="300" spellcheck="false" autocomplete="off">
+          <span class="hint" id="runner-help"></span>
+        </label>
+        <div class="row"><button class="btn primary">Start the runner</button></div>
+        <p class="hint">For private projects only.</p>
+      </form>
+      <p id="runner-error" class="form-error" role="alert"></p>`;
+    showForge();
+  }
+}
+
+function showForge() {
+  const form = $('#runner-form');
+  const forge = FORGES[form.forge.value];
+  $('#runner-url-label').textContent = forge.url;
+  form.url.placeholder = forge.example;
+  form.token.placeholder = forge.token;
+  $('#runner-help').textContent = forge.help;
+}
+
+$('#detail').addEventListener('change', (e) => { if (e.target.closest('#runner-form') && e.target.name === 'forge') showForge(); });
+$('#detail').addEventListener('submit', async (e) => {
+  if (e.target.id !== 'runner-form') return;
+  e.preventDefault();
+  const form = e.target;
+  const err = $('#runner-error');
+  err.textContent = '';
+  if (!form.reportValidity()) return;
+  const button = form.querySelector('button');
+  button.disabled = true;
+  try {
+    await api('/api/runners', { method: 'POST', body: { forge: form.forge.value, url: form.url.value.trim(), token: form.token.value.trim() } });
+    toast('The runner is starting. It is online in a few minutes.');
+    await loadRunners(true);
+  } catch (error) {
+    err.textContent = error.message;
+    button.disabled = false;
+  }
+});
+$('#detail').addEventListener('click', async (e) => {
+  const id = e.target.closest('[data-delete-runner]')?.dataset.deleteRunner;
+  if (!id) return;
+  if (!await confirmAction('Delete this runner? Its machine is erased. Remove it in your forge too: it stays there as "offline".', 'Delete')) return;
+  try {
+    await api(`/api/runners/${id}`, { method: 'DELETE' });
+    await loadRunners(true);
+  } catch (err) { fail(err); }
 });
 
 // ---------- VPN access -------------------------------------------------------
@@ -2338,11 +2503,15 @@ async function startApp(me) {
     if (answer === 'ok') await api('/api/rules', { method: 'POST' }).then((r) => Object.assign(state.account, r), fail);
   }
   await loadList().catch(fail);
+  state.runners = await api('/api/runners').catch(() => null); // TekitUp: their number, in the menu
+  renderList();
   state.newUntil = Date.now() + 60_000;
   setTimeout(() => { if (state.view === 'overview' && !state.vms.length && !state.account.systems) renderHome(); }, 60_100);
 
   if (location.hash === '#new' && state.account.canCreate) {
     await openCreate();
+  } else if (location.hash === '#runners' || (!location.hash && lastService() === 'runners')) {
+    openRunners();
   } else if (location.hash === '#account') {
     openAccount();
   } else if (location.hash === '#vpn' && state.account.vpn?.enabled) {
@@ -2371,6 +2540,7 @@ async function startApp(me) {
     renderNotice();
     if (offered !== offer()) renderList();
 
+    if (state.view === 'runners' && tick % 5 === 0) loadRunners();
     if (state.view === 'overview') {
       // Redraw only when something visible changed (keeps keyboard focus otherwise).
       const after = state.vms.map((v) => `${v.vmid}/${lookOf(v)}`).join();
