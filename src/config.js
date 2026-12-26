@@ -86,6 +86,13 @@ export const config = {
   },
   // Show the panel version to signed-in customers (sidebar + Account page)
   showVersionToCustomers: process.env.SHOW_VERSION_TO_CUSTOMERS !== 'false',
+  // TekitUp: websites, see routes/sites.js. domain: names are made under it; empty, the service is off.
+  // gateway: the IPv6 address of the machine that may ask which name goes where. max: names for one person.
+  sites: {
+    domain: process.env.SITES_DOMAIN || '',
+    gateway: process.env.SITES_GATEWAY || '',
+    max: Number(process.env.SITES_MAX) || 3,
+  },
   // Customers can connect servers to their own Tailscale account (guest agent)
   tailscale: {
     enabled: process.env.TAILSCALE_ENABLED === 'true',

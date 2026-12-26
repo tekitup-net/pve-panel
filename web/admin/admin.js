@@ -64,6 +64,8 @@ const ACTION_LABELS = {
   size_asked: 'Asked to change the size of a server',
   delete_asked: 'Asked to delete a server',
   runner_asked: 'Asked for a CI runner',
+  site_added: 'Gave a server a website name',
+  site_removed: 'Removed a website name',
   runner_delete_asked: 'Asked to delete a CI runner',
   admin_students_added: 'Added to the list of members',
   admin_student_removed: 'Removed from the list of members',
