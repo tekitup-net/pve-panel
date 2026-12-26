@@ -57,7 +57,7 @@ export default async function consoleRoutes(app) {
     if (terminal) {
       // Where to connect with SSH, for the welcome message. A server made by hand has its own rules, and no message.
       const address = fixedIps(cfg)?.find((ip) => !ip.startsWith('10.')) ?? 'ADDRESS';
-      return { session: id, terminal, name: guest.name, ssh: isCustom(cfg) ? null : `${cfg.ciuser ?? 'student'}@${address}` };
+      return { session: id, terminal, name: guest.name, ssh: isCustom(cfg) ? null : `${cfg.ciuser ?? 'student'}@${address}`, nixos: /^System: nixos-/m.test(cfg.description ?? '') };
     }
     // noVNC uses the Proxmox ticket as the VNC password.
     return { session: id, password: vnc.ticket, name: guest.name };

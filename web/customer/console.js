@@ -21,7 +21,7 @@ async function connect() {
 
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';
   const url = `${proto}://${location.host}/api/console/${data.session}`;
-  if (data.terminal) return openTerminal(url, data.name || `Server ${vmid}`, data.ssh);
+  if (data.terminal) return openTerminal(url, data.name || `Server ${vmid}`, data.ssh, data.nixos);
   const { default: RFB } = await import('/novnc/core/rfb.js');
   rfb = new RFB(document.getElementById('screen'), url, {
     credentials: { password: data.password },
@@ -46,7 +46,7 @@ async function connect() {
 
 // The same as /etc/motd in student-vendor.yaml of tiu-nix-config, which only an SSH session shows:
 // the console opens its own when the server starts, long before somebody looks at it.
-const welcome = (ssh) => `
+const welcome = (ssh, nixos) => `
 TekitUp - your educational sandbox
 
 To connect with SSH, give your key in the panel when you choose the system,
@@ -56,14 +56,16 @@ or add it here. If it is on GitHub (change NAME):
   chmod 600 ~/.ssh/authorized_keys
 Then, from your computer: ssh ${ssh}
 
-Every port is open from the Internet, over IPv6. Security is up to you.
+${nixos ? `NixOS: change /etc/nixos/configuration.nix, then sudo nixos-rebuild switch.
+Its firewall only lets SSH in. For more: networking.firewall.allowedTCPPorts.`
+    : 'Every port is open from the Internet, over IPv6. Security is up to you.'}
 No production, no sensitive data. Network traffic is filtered and analyzed.
 Abuse suspends the account.
 
 `.replaceAll('\n', '\r\n');
 
 // The text console of Proxmox: "0:<bytes>:<text>" types, "1:<columns>:<rows>:" sizes, "2" keeps it open.
-async function openTerminal(url, name, ssh) {
+async function openTerminal(url, name, ssh, nixos) {
   const { Terminal } = await import('/xterm/xterm.mjs');
   const screen = document.getElementById('screen');
   const font = '"JetBrains Mono Variable", monospace';
@@ -130,9 +132,10 @@ async function openTerminal(url, name, ssh) {
     step = 'open';
     if (redrawn === '\x0c') type('\x7f\r');
     if (redrawn === '^L') type('\x7f');
-    const [, clear, prompt] = /^((?:\x1b\[[0-3]?[HJ])+)([^\n]*)$/.exec(redrawn) ?? [];
+    // NixOS leaves an empty line above its prompt.
+    const [, clear, prompt] = /^((?:\x1b\[[0-3]?[HJ])+)[\r\n]*([^\n]*)$/.exec(redrawn) ?? [];
     const shell = ssh && clear && prompt && !/\x1b\[\d*;?\d*H/.test(prompt);
-    term.write(shell ? clear + welcome(ssh) + prompt : redrawn);
+    term.write(shell ? clear + welcome(ssh, nixos) + prompt : redrawn);
   }
   socket.addEventListener('close', ({ code }) => {
     setState(code === 4002 ? 'Opened in another window' : 'Disconnected');

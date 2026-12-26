@@ -434,10 +434,17 @@ export async function startMockPve({ port = 0 } = {}) {
     if (rest === '/vncproxy') return send(res, {port:5900, ticket:'PVEVNC:abc'});
     send(res, null, 501);
   });
+  const shell = { redraw: '\x1b[H\x1b[2Jstudent@vm:~$ ' };
   const wss = new WebSocketServer({ noServer: true });
   srv.on('upgrade', (req, sock, head) => { wss.handleUpgrade(req, sock, head, (ws) => {
     if (!req.url.includes('port=5901')) return ws.send('RFB 003.008\n');
-    ws.once('message', (login) => (String(login) === 'panel@pve!panel:PVEVNC:abc\n' ? ws.send('OK') : ws.close()));
+    // The text console: Proxmox says it starts, then the shell draws its prompt again when it gets Ctrl+L.
+    ws.once('message', (login) => {
+      if (String(login) !== 'panel@pve!panel:PVEVNC:abc\n') return ws.close();
+      const say = (text) => ws.send(Buffer.from(text)); // bytes, as Proxmox sends them
+      say('OK'); say('starting serial terminal on interface serial0 (press Ctrl+O to exit)\r\n');
+      ws.on('message', (typed) => { if (String(typed).endsWith('\x0c')) say(shell.redraw); });
+    });
   }); });
 
 
@@ -446,7 +453,7 @@ export async function startMockPve({ port = 0 } = {}) {
   return {
     url: `http://127.0.0.1:${actualPort}`,
     port: actualPort,
-    vms, sdn, gwFiles, destroyed, perms, cluster, storageStatus, backups, ctImages, ctCreates,
+    vms, sdn, gwFiles, destroyed, perms, cluster, storageStatus, backups, ctImages, ctCreates, shell,
     /** GET a control endpoint, e.g. control('/__lose/104/1') */
     control: (p) => fetch(`http://127.0.0.1:${actualPort}/api2/json${p}`, {
       headers: { authorization: 'PVEAPIToken=panel@pve!panel=x' },
