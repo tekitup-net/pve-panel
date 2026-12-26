@@ -613,6 +613,9 @@ img.brand-logo { width: auto; max-width: 180px; object-fit: contain; }
 .table input.narrow { min-width: 110px; width: 130px; }
 .table .actions { text-align: right; white-space: nowrap; }
 .table .actions .btn { padding: 7px 10px; font-size: 13px; }
+/* TekitUp: a customer has one more button, Approve: they go on a second line and none is cut. */
+.table tr[data-user] .actions { white-space: normal; }
+.table tr[data-user] .actions .btn { margin: 2px 0; }
 .row-warn td { background: color-mix(in srgb, var(--warn) 8%, transparent); }
 .tag {
   display: inline-block; margin-left: 6px; padding: 1px 8px;

@@ -50,6 +50,21 @@ test('a new server: only when it is offered, once, and inside the quota', async 
   const told = (await lena.get('/api/account')).json;
   assert.deepEqual([told.refused, told.systems, told.system, told.asked], [true, null, null, null]);
   assert.equal(await create(lena), 409, 'not in the list');
+  assert.deepEqual((await admin.get('/api/admin/users')).json.filter((u) => u.notListed).map((u) => u.id), [lena.userId], 'the admin sees who');
+  // The list of members is kept in the panel: many at once, whatever separates them. provision-fr-mlh1 reads it.
+  const members = async () => (await admin.get('/api/admin/students')).json.map((s) => s.email);
+  const hers = one(`SELECT email FROM users WHERE id = ${lena.userId}`).email;
+  assert.equal((await lena.post('/api/admin/students', { emails: hers })).status >= 400, true, 'not by herself');
+  const added = (await admin.post('/api/admin/students', { emails: `A@Epitech.eu\nb@epitech.eu, a@epitech.eu;not-an-address x@y ${hers}` })).json;
+  assert.deepEqual(added, { added: 3, known: 0, invalid: ['not-an-address', 'x@y'] });
+  assert.deepEqual(await members(), ['a@epitech.eu', 'b@epitech.eu', hers].sort());
+  assert.deepEqual((await admin.post('/api/admin/students', { emails: 'b@epitech.eu c@epitech.eu' })).json, { added: 1, known: 1, invalid: [] });
+  assert.equal((await admin.get('/api/admin/users')).json.find((u) => u.id === lena.userId).notListed, false, 'in the list: no longer shown as missing');
+  assert.equal(await create(lena), 409, 'until provision offers');
+  assert.equal((await admin.del(`/api/admin/students/${encodeURIComponent(hers)}`)).status, 204);
+  assert.equal((await admin.del(`/api/admin/students/${encodeURIComponent(hers)}`)).status, 404);
+  assert.deepEqual(await members(), ['a@epitech.eu', 'b@epitech.eu', 'c@epitech.eu']);
+  assert.equal((await admin.get('/api/admin/users')).json.find((u) => u.id === lena.userId).notListed, true);
   db.exec(`UPDATE users SET os = '' WHERE id = ${lena.userId}`);
   for (const wrong of [{ cores: 5 }, { memoryMb: 12288 }, { diskGb: 81 }]) assert.equal(await create(lena, wrong), 409, JSON.stringify(wrong));
   for (const wrong of [{ cores: 0 }, { cores: 1.5 }, { memoryMb: 1024 }, { diskGb: 31 }, { diskGb: '40 1' }, { cores: undefined }, { system: 'windows' }]) {
@@ -170,6 +185,7 @@ test('the owner renames and deletes, someone it is shared with does not', async 
   assert.equal((await admin.del('/api/admin/vms/101/server')).status, 409, 'made by hand');
   vm.cfg.tags = '';
   db.exec("UPDATE vms SET state = 'failed', error = 'Deleting failed' WHERE vmid = 101");
+  assert.equal((await admin.get('/api/admin/vms')).json.find((v) => v.vmid === 101).error, 'Deleting failed', 'the admin sees why');
   assert.equal((await admin.del('/api/admin/vms/101/server')).status, 202);
   assert.deepEqual(one('SELECT remove, state, error FROM vms WHERE vmid = 101'), { remove: 1, state: 'ready', error: null });
   assert.ok(stack.mock.vms.has(101), 'the panel itself erases nothing');

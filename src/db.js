@@ -159,6 +159,8 @@ addColumn('users', 'deleting', 'INTEGER NOT NULL DEFAULT 0');
 //   vm_links        accepted: both owners want it. open: the firewall lets them through.
 // One at a time for each person, a new server or a new size: CREATING and RESIZING in routes/vms.js.
 addColumn('users', 'os', 'TEXT');
+// TekitUp: the list of members, kept in the Members tab. provision-fr-mlh1 reads it and makes servers for these people only.
+db.exec('CREATE TABLE IF NOT EXISTS students (email TEXT PRIMARY KEY, added_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)');
 addColumn('vms', 'reinstall', 'TEXT');
 addColumn('users', 'ssh_keys', 'TEXT');
 addColumn('users', 'vm_size', 'TEXT');

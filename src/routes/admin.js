@@ -44,6 +44,7 @@ export default async function adminRoutes(app) {
              u.can_create AS canCreate, u.max_servers AS maxServers, u.max_cores AS maxCores,
              u.max_memory_mb AS maxMemoryMb, u.max_disk_gb AS maxDiskGb,
              u.deleting, u.deletion_error AS deletionError,
+             u.os = 'refused' AND NOT EXISTS (SELECT 1 FROM students s WHERE s.email = lower(u.email)) AS notListed,
              u.totp_enabled AS totpEnabled, u.totp_required AS totpRequired,
              u.oidc_issuer AS ssoIssuer, u.oidc_subject IS NOT NULL AS ssoLinked,
              (SELECT COUNT(*) FROM passkeys p WHERE p.user_id = u.id) AS passkeyCount,
@@ -71,6 +72,7 @@ export default async function adminRoutes(app) {
       isAdmin: !!u.isAdmin,
       canCreate: !!u.canCreate,
       deleting: !!u.deleting,
+      notListed: !!u.notListed, // TekitUp: provision-fr-mlh1 told them that they are not in the list of members
       totpEnabled: !!u.totpEnabled,
       totpRequired: !!u.totpRequired,
       ssoLinked: !!u.ssoLinked,
@@ -270,6 +272,38 @@ export default async function adminRoutes(app) {
     return { id, email: user.email };
   });
 
+  // TekitUp: the list of members. provision-fr-mlh1 reads it, and makes servers for these people only.
+  app.get('/api/admin/students', async () => db.prepare('SELECT email, added_at AS addedAt FROM students ORDER BY email').all());
+
+  // Many at once: one address per line, or separated by commas, semicolons or spaces.
+  app.post('/api/admin/students', {
+    schema: { body: { type: 'object', required: ['emails'], additionalProperties: false,
+      properties: { emails: { type: 'string', maxLength: 200_000 } } } },
+  }, async (req) => {
+    const words = [...new Set(req.body.emails.toLowerCase().split(/[\s,;]+/).filter(Boolean))];
+    // These words go into the tags and the names of Proxmox: provision-fr-mlh1 checks them the same way.
+    const invalid = words.filter((word) => !/^[a-z0-9._+-]{1,64}@[a-z0-9.-]{1,64}\.[a-z]{2,24}$/.test(word));
+    const add = db.prepare('INSERT OR IGNORE INTO students (email) VALUES (?)');
+    let added = 0;
+    db.exec('BEGIN');
+    try {
+      for (const word of words) if (!invalid.includes(word)) added += Number(add.run(word).changes);
+      db.exec('COMMIT');
+    } catch (err) {
+      db.exec('ROLLBACK');
+      throw err;
+    }
+    if (added) audit(req, null, 'admin_students_added', added === 1 && words.length === 1 ? { email: words[0] } : { count: added });
+    return { added, known: words.length - invalid.length - added, invalid };
+  });
+
+  app.delete('/api/admin/students/:email', async (req, reply) => {
+    const email = req.params.email.toLowerCase();
+    if (!db.prepare('DELETE FROM students WHERE email = ?').run(email).changes) return reply.code(404).send({ error: 'Not in the list' });
+    audit(req, null, 'admin_student_removed', { email });
+    return reply.code(204).send();
+  });
+
   // What deleting a customer would remove (shown in the confirmation dialog)
   app.get('/api/admin/users/:id/deletion-plan', async (req, reply) => {
     const id = Number(req.params.id);
@@ -307,7 +341,7 @@ export default async function adminRoutes(app) {
         return {
           vmid: Number(g.vmid), name: g.name ?? '', node: g.node, type: g.type, status: g.status,
           userId: o?.user_id ?? null, owner: o?.email ?? null, label: o?.label ?? null,
-          state: o?.state ?? null, createdByCustomer: !!o?.created_by_customer,
+          state: o?.state ?? null, error: o?.error ?? null, createdByCustomer: !!o?.created_by_customer,
           expiry: o ? expiryInfo(o, expSettings) : null, expiryManual: !!o?.expiry_manual,
           suspended: !!o?.suspended, seized: isSuspended(g),
         };
@@ -317,7 +351,7 @@ export default async function adminRoutes(app) {
       if (!guests.has(vmid)) {
         list.push({ vmid, name: '', node: null, type: null, status: 'missing',
           userId: o.user_id, owner: o.email, label: o.label,
-          state: o.state, createdByCustomer: !!o.created_by_customer,
+          state: o.state, error: o.error ?? null, createdByCustomer: !!o.created_by_customer,
           expiry: expiryInfo(o, expSettings), expiryManual: !!o.expiry_manual, suspended: !!o.suspended, seized: false });
       }
     }

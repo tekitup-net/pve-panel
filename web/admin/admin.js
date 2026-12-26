@@ -63,6 +63,8 @@ const ACTION_LABELS = {
   admin_vm_count: 'Changed number of servers',
   size_asked: 'Asked to change the size of a server',
   delete_asked: 'Asked to delete a server',
+  admin_students_added: 'Added to the list of members',
+  admin_student_removed: 'Removed from the list of members',
   server_renamed: 'Renamed a server',
   backup_create: 'Started a backup',
   backup_created: 'Backup made',
@@ -122,7 +124,7 @@ export function generatePassword(length = 16) {
 
 export function createAdmin({ root, api, toast, fail, confirmAction, promptText, esc, getMe, onAbout }) {
   const st = {
-    tab: 'servers', users: [], vms: [], audit: [], filter: '', newUser: null,
+    tab: 'servers', users: [], vms: [], audit: [], filter: '', newUser: null, students: [], memberFilter: '',
     templates: [], storages: {}, vpn: null,
   };
   const gb = (mb) => `${+(mb / 1024).toFixed(1)} GB`;
@@ -130,6 +132,14 @@ export function createAdmin({ root, api, toast, fail, confirmAction, promptText,
   const utc = (s) => new Date(`${s.replace(' ', 'T')}Z`);
 
   // ---- loading ----------------------------------------------------------
+  /** TekitUp: the people who signed in and are not in the list of students of provision-fr-mlh1. */
+  const notListed = () => st.users.filter((u) => u.notListed).length;
+  function updateListBadge() {
+    const tab = root.querySelector('[data-admin-tab="users"]');
+    tab?.querySelector('.tab-count')?.remove();
+    if (tab && notListed()) tab.insertAdjacentHTML('beforeend', ` <span class="tab-count" title="Not in the list of students">${notListed()}</span>`);
+  }
+
   async function load({ quiet = false } = {}) {
     const body = root.querySelector('#admin-body');
     if (!quiet) body.innerHTML = '<p class="muted">Loading…</p>';
@@ -139,6 +149,8 @@ export function createAdmin({ root, api, toast, fail, confirmAction, promptText,
       } else if (st.tab === 'users') {
         [st.users, st.email] = await Promise.all([api('/api/admin/users'), api('/api/admin/settings/email')]);
         if (!quiet) setTimeout(watchDeletions);
+      } else if (st.tab === 'members') {
+        st.students = await api('/api/admin/students');
       } else if (st.tab === 'settings') {
         [st.email, st.expiry, st.appearance, st.winupdates, st.backups, st.notice] = await Promise.all([
           api('/api/admin/settings/email'), api('/api/admin/settings/expiry'), api('/api/admin/settings/appearance'),
@@ -166,6 +178,7 @@ export function createAdmin({ root, api, toast, fail, confirmAction, promptText,
       } else {
         st.audit = await api('/api/admin/audit?limit=200');
       }
+      updateListBadge();
       renderTab();
     } catch (err) {
       body.innerHTML = '';
@@ -175,9 +188,10 @@ export function createAdmin({ root, api, toast, fail, confirmAction, promptText,
 
   // ---- shell ------------------------------------------------------------
   function render() {
-    const tabs = [['servers', 'Servers', 'server'], ['users', 'Customers', 'users'], ['templates', 'Templates', 'layers'], ['vpn', 'VPN', 'shield'],
-      ['activity', 'Activity', 'pulse'], ['account', 'Your account', 'user'], ['settings', 'Settings', 'gear'], ['setup', 'Setup check', 'check'], ['about', 'About', 'info']];
-    const count = (id) => (id === 'setup' && st.setupProblems ? ` <span class="tab-count" title="Problems found">${st.setupProblems}</span>` : '');
+    // TekitUp: no Templates, VPN and Setup check. provision-fr-mlh1 makes the servers, and there is no VPN.
+    const tabs = [['servers', 'Servers', 'server'], ['users', 'Customers', 'users'], ['members', 'Members', 'check'],
+      ['activity', 'Activity', 'pulse'], ['account', 'Your account', 'user'], ['settings', 'Settings', 'gear'], ['about', 'About', 'info']];
+    const count = (id) => (id === 'users' && notListed() ? ` <span class="tab-count" title="Not in the list of students">${notListed()}</span>` : '');
     root.innerHTML = `
       <div class="admin-inner">
         <h1>Administration</h1>
@@ -192,6 +206,7 @@ export function createAdmin({ root, api, toast, fail, confirmAction, promptText,
   function renderTab() {
     if (st.tab === 'servers') renderServers();
     if (st.tab === 'users') renderUsers();
+    if (st.tab === 'members') renderMembers();
     if (st.tab === 'templates') renderTemplates();
     if (st.tab === 'vpn') renderVpn();
     if (st.tab === 'activity') renderActivity();
@@ -205,6 +220,55 @@ export function createAdmin({ root, api, toast, fail, confirmAction, promptText,
     if (st.tab === 'setup') renderSetupCheck();
     if (st.tab === 'settings') renderSettings();
     if (st.tab !== 'settings' && st.schemePreview) { st.schemePreview = null; applyScheme(st.appearance?.scheme); }
+  }
+
+  // ---- members (TekitUp) -------------------------------------------------
+  // The list that provision-fr-mlh1 reads: it makes servers for these people only.
+  function renderMembers() {
+    root.querySelector('#admin-body').innerHTML = `
+      <h2 class="h2">Add members</h2>
+      <form id="members-form" class="email-form">
+        <label>Email addresses
+          <textarea name="emails" rows="5" required placeholder="One per line, or separated by commas or spaces"></textarea>
+        </label>
+        <p class="muted small" style="margin:0">Only the people of this list can create servers. Somebody else who signs in is told to ask us on Discord.</p>
+        <div class="row"><button class="btn primary">Add to the list</button></div>
+      </form>
+      <div id="members-result"></div>
+      <div class="section-head">
+        <h2>Members <span class="muted" id="members-count" style="margin-left:6px"></span></h2>
+        <input type="search" id="members-filter" class="filter" placeholder="Filter by email" value="${esc(st.memberFilter)}" aria-label="Filter members">
+      </div>
+      <div class="table-wrap">
+        <table class="table">
+          <thead><tr><th>Email</th><th>Added</th><th><span class="sr-only">Actions</span></th></tr></thead>
+          <tbody id="member-rows"></tbody>
+        </table>
+      </div>`;
+    renderMemberRows();
+  }
+  function renderMemberRows() {
+    const rows = st.students.filter((s) => s.email.includes(st.memberFilter.trim().toLowerCase()));
+    root.querySelector('#members-count').textContent = `(${st.students.length})`;
+    root.querySelector('#member-rows').innerHTML = rows.length ? rows.map((s) => `
+      <tr>
+        <td>${esc(s.email)}</td>
+        <td class="muted">${utc(s.addedAt).toLocaleDateString()}</td>
+        <td class="actions"><button class="btn danger" data-remove-member="${esc(s.email)}">Remove</button></td>
+      </tr>`).join('')
+      : `<tr><td colspan="3" class="muted">${st.students.length ? 'No member matches.' : 'The list is empty.'}</td></tr>`;
+  }
+  async function addMembers(form) {
+    try {
+      const done = await api('/api/admin/students', { method: 'POST', body: { emails: form.emails.value } });
+      st.students = await api('/api/admin/students');
+      renderMembers();
+      toast(`${done.added} added${done.known ? `, ${done.known} already in the list` : ''}`);
+      if (done.invalid.length) {
+        root.querySelector('#members-result').innerHTML = `<div class="notice warn" role="alert">
+          <p><strong>Left out, not an email address:</strong> ${done.invalid.map(esc).join(', ')}</p></div>`;
+      }
+    } catch (err) { fail(err); }
   }
 
   // ---- servers ----------------------------------------------------------
@@ -343,7 +407,7 @@ export function createAdmin({ root, api, toast, fail, confirmAction, promptText,
           ${v.status === 'missing' ? '<span class="tag warn">deleted in Proxmox</span>' : ''}
           ${v.state === 'creating' ? '<span class="tag">being created</span>' : ''}
           ${v.state === 'deleting' ? '<span class="tag">being deleted</span>' : ''}
-          ${v.state === 'failed' ? '<span class="tag warn">setup failed</span>' : ''}
+          ${v.state === 'failed' ? `<span class="tag warn" title="${esc(v.error ?? '')}">${/^Deleting/.test(v.error ?? '') ? 'deleting failed' : 'setup failed'}</span>` : ''}
           ${v.suspended || v.seized ? '<span class="tag warn">suspended</span>' : ''}
           ${v.createdByCustomer ? '<span class="tag">created by customer</span>' : ''}
           ${expiryTag(v)}
@@ -455,7 +519,7 @@ export function createAdmin({ root, api, toast, fail, confirmAction, promptText,
               const self = u.id === me.id;
               return `
               <tr data-user="${u.id}">
-                <td>${esc(u.email)}${self ? ' <span class="muted">(you)</span>' : ''}${u.ssoLinked ? ' <span class="tag" title="Linked to single sign-on">SSO</span>' : ''}${u.passkeyCount ? ` <span class="tag" title="${u.passkeyCount} passkey${u.passkeyCount > 1 ? 's' : ''}">Passkey</span>` : ''}${u.expiryMode ? ` <span class="tag" title="${esc(expiryRuleText(u))}">${icon('clock', { size: 12 })} Expiry</span>` : ''}${
+                <td>${esc(u.email)}${self ? ' <span class="muted">(you)</span>' : ''}${u.notListed ? ' <span class="tag warn" title="They signed in and are not in the list of members: no server">not in the list</span>' : ''}${u.ssoLinked ? ' <span class="tag" title="Linked to single sign-on">SSO</span>' : ''}${u.passkeyCount ? ` <span class="tag" title="${u.passkeyCount} passkey${u.passkeyCount > 1 ? 's' : ''}">Passkey</span>` : ''}${u.expiryMode ? ` <span class="tag" title="${esc(expiryRuleText(u))}">${icon('clock', { size: 12 })} Expiry</span>` : ''}${
                   u.invite?.status === 'pending' ? ` <span class="tag" title="Link valid until ${esc(new Date(u.invite.expires).toLocaleString())}">Invitation pending</span>`
                   : u.invite?.status === 'expired' ? ' <span class="tag warn">Invitation expired</span>'
                   : u.invite?.status === 'sent' ? ' <span class="tag">Invited</span>' : ''}</td>
@@ -477,6 +541,7 @@ export function createAdmin({ root, api, toast, fail, confirmAction, promptText,
                   <button class="btn danger" data-delete-user>Retry</button>` : `
                   <span class="pill pill-busy">Deleting…</span>`) : `
                   ${u.invite && st.email?.configured ? '<button class="btn" data-resend-invite>Resend invitation</button>' : ''}
+                  ${u.notListed ? '<button class="btn primary" data-approve>Approve</button>' : ''}
                   <button class="btn" data-limits>Limits</button>
                   <button class="btn" data-twofa>Sign-in</button>
                   <button class="btn" data-reset>Reset password</button>
@@ -1503,6 +1568,18 @@ export function createAdmin({ root, api, toast, fail, confirmAction, promptText,
       return;
     }
 
+    if (t.dataset.removeMember) {
+      const email = t.dataset.removeMember;
+      if (!await confirmAction(`Remove ${email} from the list of members? Their servers stay, but they can no longer create, reinstall, resize or delete one.`, 'Remove')) return;
+      try {
+        await api(`/api/admin/students/${encodeURIComponent(email)}`, { method: 'DELETE' });
+        st.students = st.students.filter((s) => s.email !== email);
+        renderMemberRows();
+        toast(`${email} is no longer in the list`);
+      } catch (err) { fail(err); }
+      return;
+    }
+
     if (t.dataset.showServers) {
       st.tab = 'servers';
       st.filter = t.dataset.showServers;
@@ -1670,6 +1747,18 @@ export function createAdmin({ root, api, toast, fail, confirmAction, promptText,
       } catch (err) { fail(err); }
     }
 
+    // TekitUp: the same list as the Members tab.
+    if (t.hasAttribute('data-approve')) {
+      if (!await confirmAction(`Add ${user.email} to the list of members? They can then create servers.`, 'Approve')) return;
+      try {
+        await api('/api/admin/students', { method: 'POST', body: { emails: user.email } });
+        user.notListed = false;
+        toast(`${user.email} is in the list of members`);
+        updateListBadge();
+        renderUsers();
+      } catch (err) { fail(err); }
+    }
+
     if (t.hasAttribute('data-toggle-admin')) {
       const makeAdmin = !user.isAdmin;
       const ok = await confirmAction(
@@ -1731,6 +1820,10 @@ export function createAdmin({ root, api, toast, fail, confirmAction, promptText,
   });
 
   root.addEventListener('input', (e) => {
+    if (e.target.id === 'members-filter') {
+      st.memberFilter = e.target.value;
+      renderMemberRows();
+    }
     if (e.target.id === 'vm-filter') {
       st.filter = e.target.value;
       renderServerRows();
@@ -1738,6 +1831,10 @@ export function createAdmin({ root, api, toast, fail, confirmAction, promptText,
   });
 
   root.addEventListener('submit', (e) => {
+    if (e.target.id === 'members-form') {
+      e.preventDefault();
+      addMembers(e.target);
+    }
     if (e.target.id !== 'user-form') return;
     e.preventDefault();
     createUser(e.target);
