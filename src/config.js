@@ -58,6 +58,8 @@ export const config = {
       customer: process.env.PASSWORD_LOGIN_CUSTOMER !== 'false',
       admin: process.env.PASSWORD_LOGIN_ADMIN !== 'false',
     },
+    // TekitUp: the admin pages are on the Internet. Every admin signs in with a second factor, whoever made the account.
+    adminTotp: process.env.ADMIN_REQUIRE_2FA === 'true',
   },
   oidc: {
     enabled: process.env.OIDC_ENABLED === 'true',

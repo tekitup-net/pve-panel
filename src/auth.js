@@ -124,7 +124,7 @@ async function authPlugin(app, { scope }) {
       return reply.code(401).send({ error: 'Email or password is incorrect' });
     }
     if (user.totp_enabled) return pending(reply, user, 'verify');
-    if (user.totp_required) return pending(reply, user, 'setup');
+    if (user.totp_required || (adminOnly && config.auth.adminTotp)) return pending(reply, user, 'setup');
     return startSession(req, reply, user, null);
   });
 
