@@ -2,7 +2,8 @@ import '../support/unit-env.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { db } from '../../src/db.js';
-import { idpUsedMfa, resolveAccount } from '../../src/oidc.js';
+import { idpUsedMfa, resolveAccount, secondStep } from '../../src/oidc.js';
+import { config } from '../../src/config.js';
 
 const ISS = 'https://id.example.com';
 const addUser = (email, isAdmin = 0) => Number(db.prepare(
@@ -40,4 +41,27 @@ test('refuses unverified email, unknown users, other identities and non-admins o
     (e) => e.code === 'linked_other');
   assert.throws(() => resolveAccount({ iss: ISS, sub: 'b1', email: 'bob@example.com', email_verified: true }, { adminOnly: true }),
     (e) => e.code === 'not_admin');
+});
+
+// TekitUp
+test('with ADMIN_REQUIRE_2FA an admin gives the code of the panel after the provider, whatever its factors', () => {
+  const mfa = { amr: ['mfa'] };
+  const [none, required, enabled] = [{}, { totp_required: 1 }, { totp_enabled: 1, totp_required: 1 }];
+  // Without the setting, as before: the factors of the provider are enough, and nothing is asked of an account that has no code.
+  assert.deepEqual([none, required, enabled].map((u) => secondStep(u, {}, { adminOnly: true })), [null, 'setup', 'verify']);
+  assert.deepEqual([none, required, enabled].map((u) => secondStep(u, mfa, { adminOnly: true })), [null, null, null]);
+  config.auth.adminTotp = true;
+  try {
+    assert.deepEqual([none, required, enabled].map((u) => secondStep(u, mfa, { adminOnly: true })), ['setup', 'setup', 'verify']);
+    assert.deepEqual([none, required, enabled].map((u) => secondStep(u, mfa, { adminOnly: false })), [null, null, null], 'students as before');
+  } finally {
+    config.auth.adminTotp = false;
+  }
+});
+
+test('an admin who is a student too signs in on the customer port with the provider, and keeps their account', () => {
+  const id = addUser('both@example.com', 1);
+  const claims = { iss: ISS, sub: 'both1', email: 'both@example.com', email_verified: true };
+  assert.equal(resolveAccount(claims, { adminOnly: false }).user.id, id);
+  assert.equal(resolveAccount(claims, { adminOnly: true }).user.id, id);
 });

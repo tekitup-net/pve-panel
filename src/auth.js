@@ -293,9 +293,8 @@ async function authPlugin(app, { scope }) {
       if (linked) audit(actor, null, 'sso_account_linked', { email: user.email, issuer: claims.iss });
 
       // The panel's own 2FA still applies, unless the provider confirmed MFA.
-      const idpMfa = config.oidc.trustIdpMfa && oidc.idpUsedMfa(claims);
-      if (!idpMfa && (user.totp_enabled || user.totp_required)) {
-        const stage = user.totp_enabled ? 'verify' : 'setup';
+      const stage = oidc.secondStep(user, claims, { adminOnly });
+      if (stage) {
         const token = app.jwt.sign({ sub: user.id, scope: `${scope}:2fa`, stage }, { expiresIn: '5m' });
         reply.setCookie(pendingCookie, token, cookieOpts(300));
         return continueTo(reply, '/?sso=2fa');

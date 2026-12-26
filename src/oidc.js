@@ -116,6 +116,18 @@ export async function finishLogin(scope, query, tx) {
   return claims; // iss, sub, amr etc. always from the validated ID token
 }
 
+/**
+ * After the provider signed the person in: the second step of the panel itself, or null.
+ * TekitUp: with ADMIN_REQUIRE_2FA an admin always gives the code of the panel, whatever the provider
+ * says of its own factors. The account of the provider replaces the password, not the second factor.
+ */
+export function secondStep(user, claims, { adminOnly }) {
+  const always = adminOnly && config.auth.adminTotp;
+  const idpMfa = config.oidc.trustIdpMfa && idpUsedMfa(claims);
+  if (!always && (idpMfa || !(user.totp_enabled || user.totp_required))) return null;
+  return user.totp_enabled ? 'verify' : 'setup';
+}
+
 /** Did the provider confirm a multi-factor sign-in? (amr, RFC 8176) */
 export function idpUsedMfa(claims) {
   const amr = new Set(Array.isArray(claims.amr) ? claims.amr.map(String) : []);
