@@ -45,6 +45,11 @@ test('a new account has the usual quota, and an admin changes it', async () => {
 
 test('a new server: only when it is offered, once, and inside the quota', async () => {
   assert.equal(await create(lena), 409, 'not offered yet');
+  // provision-fr-mlh1 says that she is not in the list: the panel tells her, and still offers nothing.
+  db.exec(`UPDATE users SET os = 'refused' WHERE id = ${lena.userId}`);
+  const told = (await lena.get('/api/account')).json;
+  assert.deepEqual([told.refused, told.systems, told.system, told.asked], [true, null, null, null]);
+  assert.equal(await create(lena), 409, 'not in the list');
   db.exec(`UPDATE users SET os = '' WHERE id = ${lena.userId}`);
   for (const wrong of [{ cores: 5 }, { memoryMb: 12288 }, { diskGb: 81 }]) assert.equal(await create(lena, wrong), 409, JSON.stringify(wrong));
   for (const wrong of [{ cores: 0 }, { cores: 1.5 }, { memoryMb: 1024 }, { diskGb: 31 }, { diskGb: '40 1' }, { cores: undefined }, { system: 'windows' }]) {

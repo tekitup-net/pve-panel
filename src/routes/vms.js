@@ -54,7 +54,7 @@ const systemOf = db.prepare(`SELECT os, vm_size, ssh_keys, rules, (SELECT COUNT(
 const saveKeys = db.prepare('UPDATE users SET ssh_keys = ? WHERE id = ?');
 // One change of size at a time for each person, a new server or a new size: the quota does not see what is only asked.
 const RESIZING = "(resize IS NOT NULL AND resize != 'full')";
-const CREATING = `(os IS NOT NULL AND os NOT IN ('', 'full') AND (SELECT COUNT(*) FROM vms WHERE user_id = users.id) < max_servers)`;
+const CREATING = `(os IS NOT NULL AND os NOT IN ('', 'full', 'refused') AND (SELECT COUNT(*) FROM vms WHERE user_id = users.id) < max_servers)`;
 // Nor a server that is being reinstalled: it is not in Proxmox for a moment, then it has the small disk of its image.
 const reinstalling = db.prepare('SELECT 1 FROM vms WHERE user_id = ? AND reinstall IS NOT NULL');
 const busy = (account) => {
@@ -386,7 +386,7 @@ export default async function vmRoutes(app) {
     const room = left && !(await hasSuspended(a.id).catch(() => false)); // refused below, even when Proxmox did not answer
     const [cores, memoryMb, diskGb] = (size ?? '').split(' ').map(Number);
     const asked = room && SYSTEMS[os] ? { distro: os.split('-')[0], system: SYSTEMS[os], cores, memoryMb, diskGb } : null;
-    const choice = { systems: room && (os === '' || os === 'full') ? SYSTEMS : null, system: (room && SYSTEMS[os]) || null, asked, room: !!room, full: os === 'full', limits: limitsOf(a), sshKeys: sshKeys ?? '', notice: currentNotice(), rulesAccepted: rules === RULES };
+    const choice = { systems: room && (os === '' || os === 'full') ? SYSTEMS : null, system: (room && SYSTEMS[os]) || null, asked, room: !!room, full: os === 'full', refused: os === 'refused', limits: limitsOf(a), sshKeys: sshKeys ?? '', notice: currentNotice(), rulesAccepted: rules === RULES };
     if (!a.can_create) return { canCreate: false, network, vpn, tailscale, panelVersion, backups, ...choice };
     return {
       canCreate: true,

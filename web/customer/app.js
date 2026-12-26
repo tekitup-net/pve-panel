@@ -292,6 +292,7 @@ function renderHome() {
       ? 'You have no servers yet. Create your first one; it is ready to use in a few minutes.'
       : state.account.systems ? 'Your server is waiting for you. Choose its system and its size.'
       : state.account.system ? `Your server with ${state.account.system} is being created. It appears here in a few minutes.`
+      : state.account.refused ? 'You have no servers.'
       : isNew() ? 'One moment, we are getting your account ready…'
       : 'You have no servers yet. When your provider adds one to your account, it appears here.';
 
@@ -348,6 +349,8 @@ function renderHome() {
         <div>
           <h1>Overview</h1>
           <p class="lede">${lede}</p>
+          ${state.account.refused && !n ? `<div class="notice warn" role="alert"><p><strong>Your account is not on our list of members.</strong>
+            You cannot create a server yet. Ask us on Discord to be added: this page then offers you one.</p></div>` : ''}
         </div>
         ${own && state.account.room && !state.choosing ? `<button class="btn primary" data-new-server ${why ? `disabled title="${why}"` : ''}>${icon('plus')}<span>New server</span></button>` : ''}
         ${state.account.canCreate ? `<button class="btn primary" data-open-create>${icon('plus')}<span>New server</span></button>` : ''}
@@ -2362,7 +2365,7 @@ async function startApp(me) {
 
     const before = new Map(state.vms.map((v) => [v.vmid, lookOf(v)]));
     await loadList().catch(() => {});
-    const offer = () => `${!!state.account.systems}/${state.account.system}/${state.account.room}/${state.account.full}`;
+    const offer = () => `${!!state.account.systems}/${state.account.system}/${state.account.room}/${state.account.full}/${state.account.refused}`;
     const offered = offer();
     state.account = await api('/api/account').catch(() => state.account);
     renderNotice();

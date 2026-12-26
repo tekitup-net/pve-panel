@@ -145,7 +145,8 @@ addColumn('users', 'deleting', 'INTEGER NOT NULL DEFAULT 0');
 // (provisioning.py in tiu-nix-config), does it in Proxmox, then writes the answer. All of it is in these columns:
 //   users.os        NULL: nothing asked. '': provision-fr-mlh1 offers a server, the person sees the form.
 //                   'debian-13': the system they chose, the server is being made. 'full': there was no room for it,
-//                   the form again. NULL again once the server is in "vms".
+//                   the form again. 'refused': not in the list of students of provision-fr-mlh1, the person is told.
+//                   NULL again once the server is in "vms".
 //   users.vm_size   "cores MB GB" chosen with the system, for that server.
 //   users.ssh_keys  the public keys for the next system, one per line.
 //   vms.reinstall   the system asked for this server, until it is made again.
