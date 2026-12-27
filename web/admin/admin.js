@@ -71,6 +71,8 @@ const ACTION_LABELS = {
   admin_site_removed: 'Removed a website name',
   admin_port_removed: 'Removed a public port',
   runner_delete_asked: 'Asked to delete a CI runner',
+  runner_made: 'CI runner made',
+  runner_deleted: 'CI runner deleted',
   admin_students_added: 'Added to the list of members',
   admin_student_removed: 'Removed from the list of members',
   server_renamed: 'Renamed a server',
@@ -1550,8 +1552,13 @@ export function createAdmin({ root, api, toast, fail, confirmAction, promptText,
           <tbody>
             ${st.audit.map((a) => {
               let detail = '';
+              let account = null; // TekitUp: of a deleted account, see cleanup.js
+              let rest = {};
               try {
                 const d = a.detail ? JSON.parse(a.detail) : null;
+                ({ account = null, ...rest } = d ?? {});
+                // TekitUp: the lines that say whose a server, a runner, a name or a port was show all they hold.
+                if (/^(server_deleted|runner_|site_|port_|admin_site_|admin_port_)/.test(a.action)) detail = Object.values(rest).join(' ');
                 if (d?.email && (a.action.startsWith('admin_') || a.action.endsWith('login_failed'))) detail = d.email;
                 if (d?.hostname) detail = d.hostname;
                 if (d?.label && a.action.startsWith('admin_template')) detail = d.label;
@@ -1562,7 +1569,7 @@ export function createAdmin({ root, api, toast, fail, confirmAction, promptText,
               return `
               <tr class="${a.action.endsWith('login_failed') || a.action.endsWith('_failed') ? 'row-warn' : ''}">
                 <td class="nowrap">${utc(a.createdAt).toLocaleString()}</td>
-                <td>${esc(a.email ?? '–')}</td>
+                <td>${esc(a.email ?? account ?? '–')}</td>
                 <td>${esc(ACTION_LABELS[a.action] ?? a.action)}${detail ? ` <span class="muted">${esc(detail)}</span>` : ''}</td>
                 <td class="mono">${a.vmid ?? ''}</td>
                 <td class="mono muted">${esc(a.ip ?? '')}</td>

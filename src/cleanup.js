@@ -105,6 +105,10 @@ export function startCustomerDeletion(req, userId, { keepAssigned = false, keepN
       // With keepNetwork the VNet stays in Proxmox; its row stays too (without an
       // owner) so its address range isn't handed to another customer.
 
+      // TekitUp: the number of a deleted account goes to the next new one. Its lines of the audit log keep its
+      // address in place of the number: they still say whose a server, a name or a port was, months later, and
+      // they are never shown as the lines of the next person.
+      db.prepare("UPDATE audit_log SET user_id = NULL, detail = json_set(COALESCE(detail, '{}'), '$.account', ?) WHERE user_id = ?").run(user.email, userId);
       db.prepare('DELETE FROM users WHERE id = ?').run(userId);
       audit(actor, null, 'admin_user_delete', { email: user.email });
     } catch (err) {

@@ -108,6 +108,11 @@ test('deleting a customer removes servers, VPN devices, the private network and 
   await waitFor(async () => !(await admin.get('/api/admin/users')).json.some((u) => u.id === last.userId), { timeout: 60_000, what: 'customer deleted' });
   const next = await stack.customerWith('next@example.com');
   assert.equal(next.userId, last.userId, 'the number of the account is used again');
+  // The audit log still says what the deleted account did, under its address, and not under the next person.
+  const lines = (await admin.get('/api/admin/audit?limit=500')).json;
+  const old = lines.filter((a) => JSON.parse(a.detail ?? '{}').account === 'last@example.com');
+  assert.ok(old.some((a) => a.action === 'login') && old.every((a) => a.email === null), JSON.stringify(old));
+  assert.deepEqual(lines.filter((a) => a.email === 'next@example.com').map((a) => a.action), ['login']);
   assert.equal((await last.get('/api/vms')).status, 401, 'the old session does not open the new account');
   assert.equal((await next.get('/api/vms')).status, 200);
 });

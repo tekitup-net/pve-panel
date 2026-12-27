@@ -62,6 +62,8 @@ try {
     && (await ad.locator('#gateway-rows tr').innerText()).includes(`Server 101, port ${kept.target}`) && /lena@epitech\.example/.test(await ad.locator('#gateway-rows tr').innerText()));
   await ad.click('#gateway-rows button'); await ad.waitForSelector('#confirm[open]'); await ad.click('#confirm-ok'); await ad.waitForSelector('#gateway-rows :text("No address matches.")');
   ok('admin: Remove takes the port away', db.prepare('SELECT COUNT(*) AS n FROM ports WHERE port = ?').get(kept.port).n === 0 && await ad.textContent('#gateway-count') === '1 website, 1 port');
+  await ad.click('[data-admin-tab="activity"]'); await ad.waitForSelector(`tr:has-text("Removed a public port") :text("${kept.port} ${kept.target}")`);
+  ok('admin: Activity says which port, and of which server', await ad.locator('tr:has-text("Gave a server a website name") :text-is("blog")').count() === 1);
   const d = await open('dark'); await d.waitForSelector('#nav-ports'); await d.click('#nav-ports'); await d.waitForSelector('#port-form'); await shot(d, 'ports-dark');
   ok('no error', !errs.length, errs.join());
 } catch (e) { console.log('FAIL ', e.message.slice(0, 700)); process.exitCode = 1; } finally { await b.close(); db.close(); await st.stop(); }
