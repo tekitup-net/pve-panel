@@ -68,6 +68,8 @@ const ACTION_LABELS = {
   site_removed: 'Removed a website name',
   port_added: 'Took a public port for a server',
   port_removed: 'Gave a public port back',
+  admin_site_removed: 'Removed a website name',
+  admin_port_removed: 'Removed a public port',
   runner_delete_asked: 'Asked to delete a CI runner',
   admin_students_added: 'Added to the list of members',
   admin_student_removed: 'Removed from the list of members',
@@ -131,6 +133,7 @@ export function generatePassword(length = 16) {
 export function createAdmin({ root, api, toast, fail, confirmAction, promptText, esc, getMe, onAbout }) {
   const st = {
     tab: 'servers', users: [], vms: [], audit: [], filter: '', newUser: null, students: [], memberFilter: '',
+    gateway: { sites: [], ports: [] }, gatewayFilter: '',
     templates: [], storages: {}, vpn: null,
   };
   const gb = (mb) => `${+(mb / 1024).toFixed(1)} GB`;
@@ -157,6 +160,8 @@ export function createAdmin({ root, api, toast, fail, confirmAction, promptText,
         if (!quiet) setTimeout(watchDeletions);
       } else if (st.tab === 'members') {
         st.students = await api('/api/admin/students');
+      } else if (st.tab === 'gateway') {
+        st.gateway = await api('/api/admin/gateway');
       } else if (st.tab === 'settings') {
         [st.email, st.expiry, st.appearance, st.winupdates, st.backups, st.notice] = await Promise.all([
           api('/api/admin/settings/email'), api('/api/admin/settings/expiry'), api('/api/admin/settings/appearance'),
@@ -196,6 +201,7 @@ export function createAdmin({ root, api, toast, fail, confirmAction, promptText,
   function render() {
     // TekitUp: no Templates, VPN and Setup check. provision-fr-mlh1 makes the servers, and there is no VPN.
     const tabs = [['servers', 'Servers', 'server'], ['users', 'Customers', 'users'], ['members', 'Members', 'check'],
+      ['gateway', 'Gateway', 'network'],
       ['activity', 'Activity', 'pulse'], ['account', 'Your account', 'user'], ['settings', 'Settings', 'gear'], ['about', 'About', 'info']];
     const count = (id) => (id === 'users' && notListed() ? ` <span class="tab-count" title="Not in the list of students">${notListed()}</span>` : '');
     root.innerHTML = `
@@ -213,6 +219,7 @@ export function createAdmin({ root, api, toast, fail, confirmAction, promptText,
     if (st.tab === 'servers') renderServers();
     if (st.tab === 'users') renderUsers();
     if (st.tab === 'members') renderMembers();
+    if (st.tab === 'gateway') renderGateway();
     if (st.tab === 'templates') renderTemplates();
     if (st.tab === 'vpn') renderVpn();
     if (st.tab === 'activity') renderActivity();
@@ -275,6 +282,42 @@ export function createAdmin({ root, api, toast, fail, confirmAction, promptText,
           <p><strong>Left out, not an email address:</strong> ${done.invalid.map(esc).join(', ')}</p></div>`;
       }
     } catch (err) { fail(err); }
+  }
+
+  // ---- gateway (TekitUp) -------------------------------------------------
+  // An abuse report gives the address of the gateway, not the person: who has which name and which port.
+  function renderGateway() {
+    root.querySelector('#admin-body').innerHTML = `
+      <div class="section-head">
+        <p class="muted" style="margin:0" id="gateway-count"></p>
+        <input type="search" id="gateway-filter" class="filter" placeholder="Filter by address, server or customer"
+               value="${esc(st.gatewayFilter)}" aria-label="Filter addresses">
+      </div>
+      <div class="table-wrap">
+        <table class="table">
+          <thead><tr><th>Address</th><th>Leads to</th><th>Customer</th><th><span class="sr-only">Actions</span></th></tr></thead>
+          <tbody id="gateway-rows"></tbody>
+        </table>
+      </div>`;
+    renderGatewayRows();
+  }
+  function renderGatewayRows() {
+    const g = st.gateway;
+    const all = [
+      ...g.sites.map((s) => ({ address: `${s.name}.${g.domain}`, to: `Server ${s.vmid}`, email: s.email, path: `sites/${s.name}` })),
+      ...g.ports.map((p) => ({ address: `${g.host}:${p.port}`, to: `Server ${p.vmid}, port ${p.target}`, email: p.email, path: `ports/${p.port}` })),
+    ];
+    const words = st.gatewayFilter.trim().toLowerCase();
+    const rows = all.filter((r) => `${r.address} ${r.to} ${r.email}`.toLowerCase().includes(words));
+    root.querySelector('#gateway-count').textContent = `${g.sites.length} website${g.sites.length === 1 ? '' : 's'}, ${g.ports.length} port${g.ports.length === 1 ? '' : 's'}`;
+    root.querySelector('#gateway-rows').innerHTML = rows.length ? rows.map((r) => `
+      <tr>
+        <td><code>${esc(r.address)}</code></td>
+        <td>${esc(r.to)}</td>
+        <td>${esc(r.email)}</td>
+        <td class="actions"><button class="btn danger" data-remove-address="${esc(r.path)}" data-address="${esc(r.address)}">Remove</button></td>
+      </tr>`).join('')
+      : `<tr><td colspan="4" class="muted">${all.length ? 'No address matches.' : 'Nothing yet.'}</td></tr>`;
   }
 
   // ---- servers ----------------------------------------------------------
@@ -1577,6 +1620,18 @@ export function createAdmin({ root, api, toast, fail, confirmAction, promptText,
       return;
     }
 
+    if (t.dataset.removeAddress) {
+      const { removeAddress: path, address } = t.dataset;
+      if (!await confirmAction(`Remove ${address}? Its owner can add another one: to stop them, suspend the server.`, 'Remove')) return;
+      try {
+        await api(`/api/admin/${path}`, { method: 'DELETE' });
+        st.gateway = await api('/api/admin/gateway');
+        renderGatewayRows();
+        toast(`${address} is removed`);
+      } catch (err) { fail(err); }
+      return;
+    }
+
     if (t.dataset.removeMember) {
       const email = t.dataset.removeMember;
       if (!await confirmAction(`Remove ${email} from the list of members? Their servers stay, but they can no longer create, reinstall, resize or delete one.`, 'Remove')) return;
@@ -1832,6 +1887,10 @@ export function createAdmin({ root, api, toast, fail, confirmAction, promptText,
     if (e.target.id === 'members-filter') {
       st.memberFilter = e.target.value;
       renderMemberRows();
+    }
+    if (e.target.id === 'gateway-filter') {
+      st.gatewayFilter = e.target.value;
+      renderGatewayRows();
     }
     if (e.target.id === 'vm-filter') {
       st.filter = e.target.value;

@@ -59,6 +59,16 @@ test('only the gateway reads which name goes where, and a suspended or deleted s
   // provision-fr-mlh1 deleted the server: its names go with it.
   db.exec('PRAGMA foreign_keys = ON; DELETE FROM vms WHERE vmid = 101');
   assert.equal(await (await from(GATEWAY)).text(), 'shop.sites.example 2a0c:b641:891:1::12\n');
+
+  // An abuse report gives a name: an admin sees whose it is and takes it away. A customer does neither.
+  assert.deepEqual((await admin.get('/api/admin/gateway')).json,
+    { domain: 'sites.example', host: '', sites: [{ name: 'shop', vmid: 102, email: 'tom@example.com' }], ports: [] });
+  assert.equal((await tom.get('/api/admin/gateway')).status, 404);
+  assert.equal((await tom.del('/api/admin/sites/shop')).status, 404);
+  assert.equal((await admin.del('/api/admin/sites/shop')).status, 204);
+  assert.equal((await admin.del('/api/admin/sites/shop')).status, 404);
+  assert.equal(await (await from(GATEWAY)).text(), '');
+  assert.equal(db.prepare("SELECT vmid FROM audit_log WHERE action = 'admin_site_removed'").get().vmid, 102);
 });
 
 test('without a domain the service does not exist', async () => {

@@ -61,6 +61,15 @@ test('a person gets ports for their own server, within their count, and the gate
   // provision-fr-mlh1 deleted the server: its ports go with it.
   db.exec('PRAGMA foreign_keys = ON; DELETE FROM vms WHERE vmid = 101');
   assert.equal(await (await from(GATEWAY)).text(), `${last.json.port} 2a0c:b641:891:1::12 22\n`);
+
+  // An abuse report gives a port of the gateway: an admin sees whose it is and takes it away. A customer does neither.
+  const admin = await stack.adminSession();
+  assert.deepEqual((await admin.get('/api/admin/gateway')).json,
+    { domain: '', host: '203.0.113.70', sites: [], ports: [{ port: last.json.port, target: 22, vmid: 102, email: 'tom@example.com' }] });
+  assert.equal((await tom.del(`/api/admin/ports/${last.json.port}`)).status, 404);
+  assert.equal((await admin.del(`/api/admin/ports/${last.json.port}`)).status, 204);
+  assert.equal((await admin.del(`/api/admin/ports/${last.json.port}`)).status, 404);
+  assert.equal(await (await from(GATEWAY)).text(), '');
 });
 
 test('without an address the service does not exist', async () => {

@@ -26,7 +26,8 @@
     "test:unit": "node --disable-warning=ExperimentalWarning --test --test-reporter=spec \"test/unit/**/*.test.mjs\"",
     "test:api": "node --disable-warning=ExperimentalWarning --test --test-reporter=spec \"test/api/**/*.test.mjs\"",
     "test:coverage": "node --disable-warning=ExperimentalWarning --test --experimental-test-coverage --test-coverage-include=\"src/**\" --test-reporter=spec --test-reporter-destination=stdout \"test/unit/**/*.test.mjs\" \"test/api/**/*.test.mjs\"",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "test:pages": "for page in test/pages/*.mjs; do node --disable-warning=ExperimentalWarning $page || exit 1; done"
   },
   "engines": {
     "node": ">=22.13"

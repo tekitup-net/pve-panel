@@ -305,6 +305,29 @@ export default async function adminRoutes(app) {
     return reply.code(204).send();
   });
 
+  // TekitUp: who has which website name and which port of the gateway (routes/sites.js, routes/ports.js).
+  // An abuse report gives the address of the gateway, not the person: this list does.
+  app.get('/api/admin/gateway', async () => ({
+    domain: config.sites.domain,
+    host: config.ports.host,
+    sites: db.prepare('SELECT s.name, s.vmid, u.email FROM sites s JOIN users u ON u.id = s.user_id ORDER BY s.name').all(),
+    ports: db.prepare('SELECT p.port, p.target, p.vmid, u.email FROM ports p JOIN users u ON u.id = p.user_id ORDER BY p.port').all(),
+  }));
+
+  app.delete('/api/admin/sites/:name', async (req, reply) => {
+    const gone = db.prepare('DELETE FROM sites WHERE name = ? RETURNING vmid').get(req.params.name);
+    if (!gone) return reply.code(404).send({ error: 'Name not found' });
+    audit(req, gone.vmid, 'admin_site_removed', { name: req.params.name });
+    return reply.code(204).send();
+  });
+
+  app.delete('/api/admin/ports/:port', async (req, reply) => {
+    const gone = db.prepare('DELETE FROM ports WHERE port = ? RETURNING vmid, target').get(Number(req.params.port) || 0);
+    if (!gone) return reply.code(404).send({ error: 'Port not found' });
+    audit(req, gone.vmid, 'admin_port_removed', { port: Number(req.params.port), target: gone.target });
+    return reply.code(204).send();
+  });
+
   // What deleting a customer would remove (shown in the confirmation dialog)
   app.get('/api/admin/users/:id/deletion-plan', async (req, reply) => {
     const id = Number(req.params.id);
