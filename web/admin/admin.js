@@ -636,7 +636,8 @@ export function createAdmin({ root, api, toast, fail, confirmAction, promptText,
         ${assigned.length ? `<li><strong>${assigned.length} server${assigned.length > 1 ? 's' : ''} you assigned</strong>:<ul>${assigned.map(item).join('')}</ul></li>` : ''}
         ${plan.vpnDevices ? `<li><strong>${plan.vpnDevices} VPN device${plan.vpnDevices > 1 ? 's' : ''}</strong> lose access.</li>` : ''}
         ${plan.network ? `<li><strong>The private network</strong> <span class="mono">${esc(plan.network.vnet)}</span> (<span class="mono">${esc(plan.network.subnet)}</span>) is removed from Proxmox${plan.othersInNetwork.length ? ', unless you keep it (see below)' : ''}.</li>` : ''}
-        ${!plan.servers.length && !plan.vpnDevices && !plan.network ? '<li>No servers, VPN devices or network.</li>' : ''}
+        ${plan.runners ? `<li><strong>${plan.runners} CI runner${plan.runners > 1 ? 's' : ''}</strong>, deleted with ${plan.runners > 1 ? 'their machines' : 'its machine'}.</li>` : ''}
+        ${!plan.servers.length && !plan.vpnDevices && !plan.network && !plan.runners ? '<li>No servers, VPN devices or network.</li>' : ''}
       </ul>`;
     const others = plan.othersInNetwork ?? [];
     if (others.length) {

@@ -84,6 +84,10 @@ try {
   await h.waitForSelector('#runner-form'); ok('deleted: the line goes and the form returns', await h.locator('#runner-list tbody tr').count() === 1);
   ok('script of the VM: served without a session', (await fetch(st.customerUrl + '/runner-setup.sh')).status === 200);
 
+  await ad.locator('tr:has-text("lena@epitech.example") [data-delete-user]').click(); await ad.waitForSelector('#delete-user[open]');
+  ok('admin: deleting the account says that its runner goes too', /1 CI runner, deleted with its machine/.test((await ad.locator('#du-plan').innerText()).replace(/\s+/g, ' '))); await shot(ad, 'runners-delete-account');
+  await ad.locator('#delete-user button[value=cancel]').click();
+
   await h.goto(st.customerUrl); await h.waitForSelector('#runner-list');
   ok('the panel opens again on the service used last', await h.getAttribute('#nav-runners', 'aria-current') === 'true');
   await h.click('#nav-overview'); await h.waitForSelector('h1:text-is("Servers")');

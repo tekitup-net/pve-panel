@@ -6,6 +6,11 @@ import { pve, clusterGuests, guestPath, waitTask, invalidateGuestCache } from '.
 import { removeNetwork, guestsUsingVnet } from './network.js';
 import { syncGateway } from './vpn.js';
 import { forgetServerBackups } from './backups.js';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { isCustom, isSuspended } from './routes/vms.js';
+
+// TekitUp: how long the deletion of an account waits for provision-fr-mlh1, which answers in seconds.
+const PROVISION_WAIT_MS = Number(process.env.PROVISION_WAIT_MS) || 10 * 60_000;
 
 export class CleanupError extends Error {
   constructor(status, message) {
@@ -64,6 +69,7 @@ export async function deletionPlan(userId) {
     network: network ? { vnet: network.vnet, subnet: `${config.network.prefix}.${network.idx}.0/24` } : null,
     othersInNetwork,
     vpnDevices: devices,
+    runners: db.prepare('SELECT COUNT(*) AS n FROM runners WHERE user_id = ?').get(userId).n, // TekitUp
   };
 }
 
@@ -88,14 +94,39 @@ export function startCustomerDeletion(req, userId, { keepAssigned = false, keepN
 
   (async () => {
     try {
-      const servers = db.prepare('SELECT vmid, created_by_customer FROM vms WHERE user_id = ?').all(userId);
+      const servers = db.prepare('SELECT vmid, created_by_customer, suspended, reinstall FROM vms WHERE user_id = ?').all(userId);
+      // TekitUp: the panel may not delete a VM in Proxmox. As when its owner asks, provision-fr-mlh1 does it, with
+      // its own checks and its lines in the audit log. Nothing starts if it would refuse one server: an account
+      // must not stay half deleted.
+      const asked = servers.filter((s) => !s.created_by_customer && !keepAssigned);
+      const guests = asked.length ? await clusterGuests(true) : new Map();
+      for (const s of asked) {
+        const guest = guests.get(s.vmid);
+        if (isSuspended(guest, s)) throw new Error(`Server ${s.vmid} is suspended: lift the suspension first`);
+        if (guest && isCustom(guest)) throw new Error(`Server ${s.vmid} was made by hand: delete it in Proxmox first`);
+        if (s.reinstall !== null) throw new Error(`Server ${s.vmid} is being reinstalled: wait until it is done`);
+      }
       for (const s of servers) {
         if (keepAssigned && !s.created_by_customer) {
           db.prepare('DELETE FROM vms WHERE vmid = ?').run(s.vmid);
           audit(actor, s.vmid, 'admin_vm_unassign');
+        } else if (!s.created_by_customer) {
+          const ask = db.prepare("UPDATE vms SET remove = 1, resize = NULL, state = 'ready', error = NULL WHERE vmid = ? AND NOT remove");
+          if (ask.run(s.vmid).changes) audit(actor, s.vmid, 'delete_asked');
         } else {
           await destroyServer(actor, s.vmid);
         }
+      }
+      // Its CI runners too: without the account nobody could delete them, and their VMs would run for nobody.
+      for (const r of db.prepare("SELECT id, vmid, forge, url FROM runners WHERE user_id = ? AND state != 'deleting'").all(userId)) {
+        db.prepare("UPDATE runners SET state = 'deleting', token = NULL, error = NULL WHERE id = ?").run(r.id);
+        audit(actor, r.vmid, 'runner_delete_asked', { forge: r.forge, url: r.url });
+      }
+      const left = db.prepare('SELECT (SELECT COUNT(*) FROM vms WHERE user_id = :id) + (SELECT COUNT(*) FROM runners WHERE user_id = :id) AS n');
+      const until = Date.now() + PROVISION_WAIT_MS;
+      while (left.get({ id: userId }).n) {
+        if (Date.now() > until) throw new Error('provision-fr-mlh1 has not deleted the servers and the runners yet. Retry to go on.');
+        await sleep(1000);
       }
 
       const hadDevices = db.prepare('DELETE FROM vpn_devices WHERE user_id = ?').run(userId).changes > 0;

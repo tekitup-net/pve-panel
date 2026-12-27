@@ -3,6 +3,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { startStack, waitFor } from '../support/stack.mjs';
 
 let stack;
@@ -94,10 +95,30 @@ test('deleting a customer removes servers, VPN devices, the private network and 
   assert.equal(plan.vpnDevices, 1);
   assert.equal(plan.network.vnet, 'cu0001');
 
+  // TekitUp: the panel deletes no VM that provision-fr-mlh1 made. It asks for the server that an admin gave and for
+  // the CI runner, and waits. With a suspended server, which provision-fr-mlh1 would refuse, nothing starts.
+  const db = new DatabaseSync(path.join(stack.dir, 'panel.db'));
+  const account = async () => (await admin.get('/api/admin/users')).json.find((u) => u.id === leaving.userId);
+  db.prepare("INSERT INTO runners (user_id, forge, url, token, vmid, address, state) VALUES (?, 'github', 'https://github.com/a/b', 't', 1100, '2001:db8::1', 'online')").run(leaving.userId);
+  assert.equal((await admin.get(`/api/admin/users/${leaving.userId}/deletion-plan`)).json.runners, 1);
+  db.exec('UPDATE vms SET suspended = 1 WHERE vmid = 102');
   assert.equal((await admin.del(`/api/admin/users/${leaving.userId}`)).status, 202);
-  await waitFor(async () => !(await admin.get('/api/admin/users')).json.some((u) => u.id === leaving.userId),
-    { timeout: 60_000, what: 'customer deleted' });
-  assert.equal(stack.mock.vms.has(102), false, 'assigned server destroyed');
+  await waitFor(async () => (await account()).deletionError, { what: 'deletion refused' });
+  assert.match((await account()).deletionError, /Server 102 is suspended/);
+  assert.equal(stack.mock.vms.has(leavingVm), true, 'nothing is deleted when one server cannot be');
+  assert.deepEqual({ ...db.prepare('SELECT remove, (SELECT state FROM runners) AS runner FROM vms WHERE vmid = 102').get() }, { remove: 0, runner: 'online' });
+  db.exec('UPDATE vms SET suspended = 0 WHERE vmid = 102');
+
+  assert.equal((await admin.del(`/api/admin/users/${leaving.userId}`)).status, 202);
+  await waitFor(() => db.prepare('SELECT remove FROM vms WHERE vmid = 102').get().remove === 1 && !stack.mock.vms.has(leavingVm), { timeout: 60_000, what: 'deletion asked' });
+  assert.deepEqual({ ...db.prepare('SELECT state, token FROM runners').get() }, { state: 'deleting', token: null });
+  assert.equal(stack.mock.vms.has(102), true, 'the panel does not delete the VM itself');
+  assert.equal((await account()).deleting, true, 'the account waits for provision-fr-mlh1');
+  // provision-fr-mlh1 did its part, and said so.
+  stack.mock.vms.delete(102);
+  db.exec('PRAGMA foreign_keys = ON; DELETE FROM vms WHERE vmid = 102 AND remove; DELETE FROM runners');
+  db.close();
+  await waitFor(async () => !(await account()), { timeout: 60_000, what: 'customer deleted' });
   assert.equal(stack.mock.vms.has(leavingVm), false, 'own server destroyed');
   assert.equal(stack.mock.sdn.vnets.some((v) => v.vnet === 'cu0001'), false, 'VNet removed');
   assert.equal(/\[Peer\]/.test(stack.mock.gwFiles.get('/etc/wireguard/panel-peers.conf') ?? ''), false, 'VPN peer removed');
@@ -115,4 +136,23 @@ test('deleting a customer removes servers, VPN devices, the private network and 
   assert.deepEqual(lines.filter((a) => a.email === 'next@example.com').map((a) => a.action), ['login']);
   assert.equal((await last.get('/api/vms')).status, 401, 'the old session does not open the new account');
   assert.equal((await next.get('/api/vms')).status, 200);
+});
+
+test('TekitUp: when provision-fr-mlh1 does not answer, the account stays with the reason, and deleting again goes on', async () => {
+  const slow = await startStack({ env: { PROVISION_WAIT_MS: '1500' } });
+  const db = new DatabaseSync(path.join(slow.dir, 'panel.db'));
+  try {
+    const boss = await slow.adminSession();
+    const lena = await slow.customerWith('lena@example.com');
+    await boss.put('/api/admin/vms/101', { userId: lena.userId });
+    const account = async () => (await boss.get('/api/admin/users')).json.find((u) => u.id === lena.userId);
+    assert.equal((await boss.del(`/api/admin/users/${lena.userId}`)).status, 202);
+    await waitFor(async () => (await account()).deletionError, { what: 'the wait to end' });
+    assert.match((await account()).deletionError, /provision-fr-mlh1 has not deleted/);
+    assert.equal(slow.mock.vms.has(101), true);
+    assert.equal((await boss.del(`/api/admin/users/${lena.userId}`)).status, 202);
+    db.exec('PRAGMA foreign_keys = ON; DELETE FROM vms WHERE vmid = 101 AND remove');
+    await waitFor(async () => !(await account()), { what: 'customer deleted' });
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'delete_asked' AND vmid = 101").get().n, 1, 'asked once');
+  } finally { db.close(); await slow.stop(); }
 });
