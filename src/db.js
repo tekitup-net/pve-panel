@@ -423,3 +423,13 @@ export function audit(req, vmid, action, detail = null) {
     req.ip
   );
 }
+
+// TekitUp: what French law asks of a host (article L. 34-1, II bis, of the "code des postes et des communications
+// électroniques"): where a connection came from for one year, who somebody was for five years after the account
+// ended. The line of the deletion of an account carries its address, so five years for every line is enough.
+export function purgeAudit() {
+  db.exec(`UPDATE audit_log SET ip = NULL WHERE ip IS NOT NULL AND created_at < datetime('now', '-1 year');
+           DELETE FROM audit_log WHERE created_at < datetime('now', '-5 years')`);
+}
+purgeAudit();
+setInterval(purgeAudit, 24 * 3600_000).unref();

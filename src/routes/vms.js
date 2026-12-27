@@ -135,7 +135,7 @@ export const isCustom = ({ tags }) => /(?:^|[;, ])cust(?=[;, ]|$)/.test(tags ?? 
 /** TekitUp: a VM kept after an abuse report has the tag "seizure", or an admin just suspended it here. Its owner sees it, and can do nothing with it. */
 export const isSuspended = (guest, row) => !!row?.suspended || /(?:^|[;, ])seizure(?=[;, ]|$)/.test(guest?.tags ?? '');
 // TekitUp: the date of the usage rules in web/customer/index.html. Change it with the text: everybody is asked again.
-const RULES = '2026-12-25';
+const RULES = '2026-12-27';
 
 /** TekitUp: who a suspended server is shared with, and what it is connected to, stay as they are. */
 async function unlessSuspended(row) {

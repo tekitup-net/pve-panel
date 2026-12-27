@@ -21,7 +21,7 @@ const open = async (scheme = 'light') => {
 };
 const shot = (p, n) => p.screenshot({ path: `${out}/${n}.png`, fullPage: true });
 try {
-  db.exec(`UPDATE users SET rules = '2026-12-25' WHERE id = ${c.userId}`);
+  db.exec(`UPDATE users SET rules = '2026-12-27' WHERE id = ${c.userId}`);
   st.mock.vms.get(101).cfg = { cores: 2, sockets: 1, memory: 4096, ostype: 'l26', boot: 'order=virtio0', virtio0: 'proxmox-storage:1/a.qcow2,size=32G', ipconfig0: 'ip=10.40.20.5/24,gw=10.40.20.254,ip6=2a0c:b641:891:1::5/64,gw6=2a0c:b641:891:1::1' };
   const h = await open();
   await h.waitForSelector('#nav-sites'); ok('menu: three services', await h.locator('#rack-actions .nav-item').count() >= 3);

@@ -23,7 +23,7 @@ const shot = (p, n) => p.screenshot({ path: `${out}/${n}.png`, fullPage: true })
 const vm = (address, body) => fetch(st.customerUrl + '/api/runner/state', { method: 'POST', headers: { 'x-forwarded-for': address, 'content-type': 'application/json' }, body: JSON.stringify(body) });
 const u = c.userId;
 try {
-  db.exec(`UPDATE users SET rules = '2026-12-25' WHERE id = ${u}`);
+  db.exec(`UPDATE users SET rules = '2026-12-27' WHERE id = ${u}`);
   await a.put('/api/admin/vms/101', { userId: u });
   const h = await open(st.customerUrl, 'lena@epitech.example', 'another-long-password');
   await h.waitForSelector('#nav-runners'); await shot(h, 'runners-menu');
