@@ -141,21 +141,29 @@ const statusWord = (vm) => STATE_TEXT[vm.state]
 function renderList() {
   $('#rack-actions').innerHTML = [
     // TekitUp: the services, each with how many the person has. Under them, the list of the one that is open.
-    `<button class="nav-item" id="nav-overview" aria-current="${!['runners', 'sites', 'vpn', 'account'].includes(state.view)}">${icon('server')}<span>Servers</span><span class="count">${state.vms.length || ''}</span></button>`,
+    `<button class="nav-item" id="nav-overview" aria-current="${!['runners', 'sites', 'ports', 'vpn', 'account'].includes(state.view)}">${icon('server')}<span>Servers</span><span class="count">${state.vms.length || ''}</span></button>`,
     `<button class="nav-item" id="nav-runners" aria-current="${state.view === 'runners'}">${icon('play')}<span>CI runners</span><span class="count">${state.runners?.runners.length || ''}</span></button>`,
     state.sites
       ? `<button class="nav-item" id="nav-sites" aria-current="${state.view === 'sites'}">${icon('globe')}<span>Websites</span><span class="count">${state.sites.sites.length || ''}</span></button>` : '',
+    state.ports
+      ? `<button class="nav-item" id="nav-ports" aria-current="${state.view === 'ports'}">${icon('network')}<span>Ports</span><span class="count">${state.ports.ports.length || ''}</span></button>` : '',
     state.account.canCreate
       ? `<button class="nav-item" id="new-server" aria-current="${state.view === 'create'}">${icon('plus')}<span>New server</span></button>` : '',
     state.account.vpn?.enabled
       ? `<button class="nav-item" id="vpn-access" aria-current="${state.view === 'vpn'}">${icon('shield')}<span>VPN access</span></button>` : '',
   ].join('');
 
-  const other = { runners: 'Your runners', sites: 'Your websites' }[state.view];
+  const other = { runners: 'Your runners', sites: 'Your websites', ports: 'Your ports' }[state.view];
   $('#list-label').textContent = other ?? 'Your servers';
   $('#vm-list').hidden = !!other;
   $('#runner-units').hidden = !other;
-  $('#runner-units').innerHTML = state.view === 'sites' ? state.sites.sites.map((s) => `
+  $('#runner-units').innerHTML = state.view === 'ports' ? state.ports.ports.map((p) => `
+      <li>
+        <div class="unit">
+          <span class="unit-glyph">${icon('network', { size: 18 })}</span>
+          <span class="unit-text"><span class="unit-name">${p.port}</span><span class="unit-meta">${esc(serverOf(p))}, port ${p.target}</span></span>
+        </div>
+      </li>`).join('') || '<li class="side-empty">No ports yet</li>' : state.view === 'sites' ? state.sites.sites.map((s) => `
       <li>
         <div class="unit">
           <span class="unit-glyph">${icon('globe', { size: 18 })}</span>
@@ -2103,6 +2111,7 @@ $('#rack-actions').addEventListener('click', (e) => {
   if (e.target.closest('#vpn-access')) openVpn();
   if (e.target.closest('#nav-runners')) openRunners();
   if (e.target.closest('#nav-sites')) openSites();
+  if (e.target.closest('#nav-ports')) openPorts();
 });
 
 // ---------- CI runners (TekitUp) ----------------------------------------------
@@ -2276,6 +2285,7 @@ async function loadSites() {
   } catch (err) { fail(err); }
 }
 
+// The links are in http: it answers before the person has a certificate, and their server redirects once it has one.
 function renderSites() {
   const { domain, max, sites } = state.sites;
   const servers = state.vms.filter((v) => !v.sharedBy && v.state === 'ready');
@@ -2292,7 +2302,7 @@ function renderSites() {
             <tbody>
               ${sites.map((s) => `
                 <tr>
-                  <td><a href="https://${esc(s.name)}.${esc(domain)}" target="_blank" rel="noopener">${esc(s.name)}.${esc(domain)}</a></td>
+                  <td><a href="http://${esc(s.name)}.${esc(domain)}" target="_blank" rel="noopener">${esc(s.name)}.${esc(domain)}</a></td>
                   <td>${esc(serverOf(s))}</td>
                   <td class="actions"><button class="btn danger" data-remove-site="${esc(s.name)}">Remove</button></td>
                 </tr>`).join('')}
@@ -2310,7 +2320,7 @@ function renderSites() {
             <select name="vmid">${servers.map((v) => `<option value="${v.vmid}">${esc(v.name)}</option>`).join('')}</select>
           </label>
           <div class="row"><button class="btn primary">Add</button></div>
-          <p class="hint">Your server must answer on ports 80 and 443, over IPv6.</p>
+          <p class="hint">Your server must answer on port 80, over IPv6. For HTTPS, the certificate is yours, on port 443.</p>
         </form>
         <p id="site-error" class="form-error" role="alert"></p>`}
     </div>`;
@@ -2325,8 +2335,8 @@ $('#detail').addEventListener('submit', async (e) => {
   const button = form.querySelector('button');
   button.disabled = true;
   try {
-    const { url } = await api('/api/sites', { method: 'POST', body: { name: form.name.value, vmid: Number(form.vmid.value) } });
-    toast(`${url.replace('https://', '')} leads to your server in a minute.`);
+    const { host } = await api('/api/sites', { method: 'POST', body: { name: form.name.value, vmid: Number(form.vmid.value) } });
+    toast(`${host} leads to your server in a few seconds.`);
     await loadSites();
   } catch (error) {
     err.textContent = error.message;
@@ -2340,6 +2350,93 @@ $('#detail').addEventListener('click', async (e) => {
   try {
     await api(`/api/sites/${encodeURIComponent(name)}`, { method: 'DELETE' });
     await loadSites();
+  } catch (err) { fail(err); }
+});
+
+// ---------- ports (TekitUp) -----------------------------------------------------
+// A port of our public IPv4 address for a port of one of their servers: what is not a website, for visitors without IPv6.
+async function openPorts() {
+  lastService('ports');
+  state.view = 'ports';
+  history.replaceState(null, '', '#ports');
+  renderList();
+  renderPorts();
+  await loadPorts();
+}
+
+async function loadPorts() {
+  try {
+    state.ports = await api('/api/ports');
+    renderList();
+    if (state.view === 'ports') renderPorts();
+  } catch (err) { fail(err); }
+}
+
+function renderPorts() {
+  const { host, max, ports } = state.ports;
+  const servers = state.vms.filter((v) => !v.sharedBy && v.state === 'ready');
+  $('#detail').innerHTML = `
+    <div class="detail-inner">
+      <div class="detail-head"><div>
+        <h1>Ports</h1>
+        <p class="muted plan-line">A public IPv4 port for your server.</p>
+      </div></div>
+      ${ports.length ? `
+        <div class="table-wrap">
+          <table class="table runner-table">
+            <thead><tr><th>Address</th><th>Server</th><th>Port</th><th><span class="sr-only">Remove</span></th></tr></thead>
+            <tbody>
+              ${ports.map((p) => `
+                <tr>
+                  <td><code>${esc(host)}:${p.port}</code></td>
+                  <td>${esc(serverOf(p))}</td>
+                  <td>${p.target}</td>
+                  <td class="actions"><button class="btn danger" data-remove-port="${p.port}">Remove</button></td>
+                </tr>`).join('')}
+            </tbody>
+          </table>
+        </div>` : '<p class="muted">No ports yet.</p>'}
+      <h2 class="h2">Add a port</h2>
+      ${ports.length >= max ? `<p class="muted">You have ${ports.length} of ${max} ports. Remove one to add another.</p>`
+    : !servers.length ? '<p class="muted">You need a server first.</p>' : `
+        <form id="port-form" class="runner-form" novalidate autocomplete="off">
+          <label>Server
+            <select name="vmid">${servers.map((v) => `<option value="${v.vmid}">${esc(v.name)}</option>`).join('')}</select>
+          </label>
+          <label>Port of your server
+            <input name="target" type="number" min="1" max="65535" required placeholder="22">
+          </label>
+          <div class="row"><button class="btn primary">Add</button></div>
+          <p class="hint">TCP only. Your server must answer on this port, over IPv6.</p>
+        </form>
+        <p id="port-error" class="form-error" role="alert"></p>`}
+    </div>`;
+}
+
+$('#detail').addEventListener('submit', async (e) => {
+  if (e.target.id !== 'port-form') return;
+  e.preventDefault();
+  const form = e.target;
+  const err = $('#port-error');
+  err.textContent = '';
+  const button = form.querySelector('button');
+  button.disabled = true;
+  try {
+    const { host, port } = await api('/api/ports', { method: 'POST', body: { vmid: Number(form.vmid.value), target: Number(form.target.value) } });
+    toast(`${host}:${port} leads to your server in a few seconds.`);
+    await loadPorts();
+  } catch (error) {
+    err.textContent = error.message;
+    button.disabled = false;
+  }
+});
+$('#detail').addEventListener('click', async (e) => {
+  const port = e.target.closest('[data-remove-port]')?.dataset.removePort;
+  if (!port) return;
+  if (!await confirmAction(`Remove ${state.ports.host}:${port}? Somebody else can get this port after you.`, 'Remove')) return;
+  try {
+    await api(`/api/ports/${port}`, { method: 'DELETE' });
+    await loadPorts();
   } catch (err) { fail(err); }
 });
 
@@ -2603,6 +2700,7 @@ async function startApp(me) {
   await loadList().catch(fail);
   state.runners = await api('/api/runners').catch(() => null); // TekitUp: their number, in the menu
   state.sites = await api('/api/sites').catch(() => null); // null: the service is off
+  state.ports = await api('/api/ports').catch(() => null);
   renderList();
   state.newUntil = Date.now() + 60_000;
   setTimeout(() => { if (state.view === 'overview' && !state.vms.length && !state.account.systems) renderHome(); }, 60_100);
@@ -2613,6 +2711,8 @@ async function startApp(me) {
     openRunners();
   } else if (state.sites && (location.hash === '#sites' || (!location.hash && lastService() === 'sites'))) {
     openSites();
+  } else if (state.ports && (location.hash === '#ports' || (!location.hash && lastService() === 'ports'))) {
+    openPorts();
   } else if (location.hash === '#account') {
     openAccount();
   } else if (location.hash === '#vpn' && state.account.vpn?.enabled) {

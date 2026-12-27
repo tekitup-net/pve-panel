@@ -35,7 +35,7 @@ test('a person names their own server, within their count', async () => {
   assert.equal((await lena.post('/api/sites', { name: 'blog', vmid: 102 })).status, 404, 'not the server of somebody else');
   assert.equal((await tom.post('/api/sites', { name: 'blog', vmid: 102 })).status, 409, 'a server without IPv6');
   const made = await lena.post('/api/sites', { name: ' My-Blog ', vmid: 101 });
-  assert.deepEqual([made.status, made.json], [201, { name: 'my-blog', url: 'https://my-blog.sites.example' }]);
+  assert.deepEqual([made.status, made.json], [201, { name: 'my-blog', host: 'my-blog.sites.example' }]);
   stack.mock.vms.get(102).cfg = cfg(12);
   assert.match((await tom.post('/api/sites', { name: 'my-blog', vmid: 102 })).json.error, /taken/);
   assert.equal((await lena.post('/api/sites', { name: 'api2', vmid: 101 })).status, 201);

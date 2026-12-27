@@ -179,6 +179,15 @@ db.exec(`CREATE TABLE IF NOT EXISTS sites (
   address TEXT NOT NULL,
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 )`);
+// TekitUp: ports, see routes/ports.js. A port of the gateway leads to a port of the IPv6 address that its server had then.
+db.exec(`CREATE TABLE IF NOT EXISTS ports (
+  port INTEGER PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  vmid INTEGER NOT NULL REFERENCES vms(vmid) ON DELETE CASCADE,
+  target INTEGER NOT NULL,
+  address TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+)`);
 // TekitUp: the list of members, kept in the Members tab. provision-fr-mlh1 reads it and makes servers for these people only.
 db.exec('CREATE TABLE IF NOT EXISTS students (email TEXT PRIMARY KEY, added_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)');
 addColumn('vms', 'reinstall', 'TEXT');

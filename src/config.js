@@ -93,6 +93,14 @@ export const config = {
     gateway: process.env.SITES_GATEWAY || '',
     max: Number(process.env.SITES_MAX) || 3,
   },
+  // TekitUp: ports, see routes/ports.js. host: the public IPv4 address of the gateway, shown to the person;
+  // empty, the service is off. first to last: the ports that the gateway listens on. max: ports for one person.
+  ports: {
+    host: process.env.PORTS_HOST || '',
+    first: Number(process.env.PORTS_FIRST) || 20000,
+    last: Number(process.env.PORTS_LAST) || 20999,
+    max: Number(process.env.PORTS_MAX) || 5,
+  },
   // Customers can connect servers to their own Tailscale account (guest agent)
   tailscale: {
     enabled: process.env.TAILSCALE_ENABLED === 'true',

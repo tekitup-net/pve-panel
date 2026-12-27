@@ -66,6 +66,8 @@ const ACTION_LABELS = {
   runner_asked: 'Asked for a CI runner',
   site_added: 'Gave a server a website name',
   site_removed: 'Removed a website name',
+  port_added: 'Took a public port for a server',
+  port_removed: 'Gave a public port back',
   runner_delete_asked: 'Asked to delete a CI runner',
   admin_students_added: 'Added to the list of members',
   admin_student_removed: 'Removed from the list of members',

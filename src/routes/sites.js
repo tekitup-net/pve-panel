@@ -15,7 +15,7 @@ const KEPT = new Set(['www', 'mail', 'smtp', 'imap', 'pop', 'ftp', 'ns1', 'ns2',
   'abuse', 'security', 'postmaster', 'webmaster', 'login', 'signin', 'auth', 'sso', 'account', 'accounts', 'tekitup', 'epitech', 'microsoft', 'office']);
 
 /** One way to write an IPv6 address: see routes/runners.js. */
-const plain = (address) => { try { return new URL(`http://[${address}]`).hostname.slice(1, -1); } catch { return String(address); } };
+export const plain = (address) => { try { return new URL(`http://[${address}]`).hostname.slice(1, -1); } catch { return String(address); } };
 
 const mine = db.prepare(`SELECT s.name, s.vmid, COALESCE(v.label, 'Server ' || s.vmid) AS server, s.created_at AS createdAt
   FROM sites s JOIN vms v ON v.vmid = s.vmid WHERE s.user_id = ? ORDER BY s.name`);
@@ -60,7 +60,7 @@ export default async function siteRoutes(app) {
         : refuse(409, `You have ${max} names. Remove one to add another.`);
     }
     audit(req, row.vmid, 'site_added', { name });
-    return reply.code(201).send({ name, url: `https://${name}.${domain}` });
+    return reply.code(201).send({ name, host: `${name}.${domain}` });
   });
 
   app.delete('/api/sites/:name', signedIn, async (req, reply) => {

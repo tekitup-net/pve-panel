@@ -20,6 +20,7 @@ import authPlugin from './auth.js';
 import vmRoutes from './routes/vms.js';
 import runnerRoutes from './routes/runners.js';
 import siteRoutes from './routes/sites.js';
+import portRoutes from './routes/ports.js';
 import consoleRoutes from './routes/console.js';
 import vpnRoutes from './routes/vpn.js';
 import { syncOnStartup } from './vpn.js';
@@ -149,6 +150,7 @@ const customer = await buildServer('customer', async (app) => {
   await app.register(vmRoutes);
   await app.register(runnerRoutes); // TekitUp
   await app.register(siteRoutes); // TekitUp
+  await app.register(portRoutes); // TekitUp
   await app.register(consoleRoutes);
   await app.register(vpnRoutes);
 
