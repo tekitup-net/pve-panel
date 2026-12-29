@@ -511,7 +511,7 @@ function renderPending(vm) {
       <p class="muted">Then you can use its console, or connect with SSH.</p>`,
     suspended: `
       <p>We suspended this server because of how it was used. Nobody can start it, open it or change it${vm.sharedBy ? '' : ', and you cannot create another one'}.</p>
-      <p>Its files are kept for now. To ask why or to reply, write to <a href="mailto:contact@tekitup.net">contact@tekitup.net</a> with the number ${vm.vmid}.</p>`,
+      <p>Its files are kept for now. To ask why or to reply, write to <a href="mailto:support@tekitup.net">support@tekitup.net</a> with the number ${vm.vmid}.</p>`,
     deleting: '<p class="progress-step"><span class="spinner" aria-hidden="true"></span>Deleting the server and its disks…</p>',
     failed: `
       <p>Setting up this server didn't work.</p>
@@ -605,7 +605,7 @@ function renderOverview(body) {
     .join('') || `<span class="muted">${none}</span>`;
   // TekitUp: a server has a private IPv4 address unless we gave it a public one by hand (the tag ip-…).
   const askIpv4 = vm.ips?.some((ip) => !ip.includes(':') && !/^10\./.test(ip)) ? ''
-    : '<div class="muted">For a public IPv4 address, ask us on Discord or at <a href="mailto:contact@tekitup.net">contact@tekitup.net</a>.</div>';
+    : '<div class="muted">For a public IPv4 address, ask us on Discord or at <a href="mailto:support@tekitup.net">support@tekitup.net</a>.</div>';
 
   body.innerHTML = `
     <dl class="specs">
