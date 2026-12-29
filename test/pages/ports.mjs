@@ -37,7 +37,7 @@ try {
   }
   const first = await h.textContent('#detail tbody tr code');
   ok('address shown', /^191\.96\.88\.70:20\d\d\d$/.test(first), first);
-  ok('count and list of the menu', await h.textContent('#nav-ports .count') === '3' && await h.textContent('#list-label') === 'Your ports' && await h.locator('#runner-units .unit').count() === 3);
+  ok('count in the menu, and no list under the services', await h.textContent('#nav-ports .count') === '3' && await h.locator('.sidebar .unit, #list-label').count() === 0);
   await h.waitForSelector(':text("You have 3 of 3 ports")'); ok('three ports: no form any more', await h.locator('#port-form').count() === 0); await shot(h, 'ports-list');
   const map = await (await fetch(st.customerUrl + '/api/gateway/ports', { headers: { 'x-forwarded-for': '2a0c:b641:891:205::2' } })).text();
   ok('the gateway reads the list', map.trim().split('\n').length === 3 && /^20\d\d\d 2a0c:b641:891:1::5 (22|25565|5432)$/m.test(map), JSON.stringify(map));
@@ -45,8 +45,8 @@ try {
   await h.setViewportSize({ width: 1300, height: 900 });
   await h.locator('#detail tbody tr [data-remove-port]').first().click(); await h.waitForSelector('#confirm[open]'); await h.click('#confirm-ok');
   await h.waitForSelector('#port-form'); ok('port removed: the form returns', await h.locator('#detail tbody tr').count() === 2);
-  await h.click('#nav-sites'); await h.waitForSelector('h1:text-is("Websites")'); ok('over to Websites', await h.textContent('#list-label') === 'Your websites' && /the certificate is yours/.test(await h.textContent('#site-form .hint')));
-  await h.click('#nav-overview'); await h.waitForSelector('h1:text-is("Servers")'); ok('back to the servers', await h.textContent('#list-label') === 'Your servers');
+  await h.click('#nav-sites'); await h.waitForSelector('h1:text-is("Websites")'); ok('over to Websites', await h.getAttribute('#nav-sites', 'aria-current') === 'true' && /the certificate is yours/.test(await h.textContent('#site-form .hint')));
+  await h.click('#nav-overview'); await h.waitForSelector('h1:text-is("Servers")'); ok('back to the servers', await h.getAttribute('#nav-overview', 'aria-current') === 'true');
   // The admin: an abuse report gives an address of the gateway, the Gateway tab gives the person.
   await c.post('/api/sites', { name: 'blog', vmid: 101 });
   const kept = (await c.get('/api/ports')).json.ports[0];

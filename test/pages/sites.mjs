@@ -33,7 +33,7 @@ try {
   ok('kept name: refused with a sentence', /kept/.test(await h.textContent('#site-error')));
   await h.fill('#site-form [name=name]', 'Mon-Projet'); await h.click('#site-form button');
   await h.waitForSelector('#detail a[href="http://mon-projet.app.tekitup.fr"]'); ok('name added: link and count', await h.textContent('#nav-sites .count') === '1');
-  ok('menu: the list of the open service', await h.textContent('#list-label') === 'Your websites' && await h.locator('#runner-units .unit:has-text("mon-projet")').count() === 1);
+  ok('menu: the open service, and no list under the services', await h.getAttribute('#nav-sites', 'aria-current') === 'true' && await h.locator('.sidebar .unit, #list-label').count() === 0);
   for (const n of ['api', 'blog']) { if (n !== 'api') { await h.fill('#site-form [name=name]', n); await h.click('#site-form button'); await h.waitForSelector(`#detail a[href="http://${n}.app.tekitup.fr"]`); } }
   await h.fill('#site-form [name=name]', 'docs'); await h.click('#site-form button'); await h.waitForSelector('#detail a[href="http://docs.app.tekitup.fr"]');
   await h.waitForSelector(':text("You have 3 of 3 names")'); ok('three names: no form any more', await h.locator('#site-form').count() === 0); await shot(h, 'sites-list');
@@ -43,7 +43,7 @@ try {
   await h.setViewportSize({ width: 1300, height: 900 });
   await h.locator('tr:has-text("docs.app.tekitup.fr") [data-remove-site]').click(); await h.waitForSelector('#confirm[open]'); await h.click('#confirm-ok');
   await h.waitForSelector('#site-form'); ok('name removed: the form returns', await h.locator('#detail a[href="http://docs.app.tekitup.fr"]').count() === 0);
-  await h.click('#nav-overview'); await h.waitForSelector('h1:text-is("Servers")'); ok('back to the servers', await h.textContent('#list-label') === 'Your servers');
+  await h.click('#nav-overview'); await h.waitForSelector('h1:text-is("Servers")'); ok('back to the servers', await h.getAttribute('#nav-overview', 'aria-current') === 'true');
   const d = await open('dark'); await d.waitForSelector('#nav-sites'); await d.click('#nav-sites'); await d.waitForSelector('#site-form'); await shot(d, 'sites-dark');
   ok('no error', !errs.length, errs.join());
 } catch (e) { console.log('FAIL ', e.message.slice(0, 700)); process.exitCode = 1; } finally { await b.close(); db.close(); await st.stop(); }

@@ -140,7 +140,7 @@ const statusWord = (vm) => STATE_TEXT[vm.state]
 
 function renderList() {
   $('#rack-actions').innerHTML = [
-    // TekitUp: the services, each with how many the person has. Under them, the list of the one that is open.
+    // TekitUp: the services, each with how many the person has.
     `<button class="nav-item" id="nav-overview" aria-current="${!['runners', 'sites', 'ports', 'support', 'vpn', 'account'].includes(state.view)}">${icon('server')}<span>Servers</span><span class="count">${state.vms.length || ''}</span></button>`,
     `<button class="nav-item" id="nav-runners" aria-current="${state.view === 'runners'}">${icon('play')}<span>CI runners</span><span class="count">${state.runners?.runners.length || ''}</span></button>`,
     state.sites
@@ -158,57 +158,7 @@ function renderList() {
       ? `<button class="nav-item" id="vpn-access" aria-current="${state.view === 'vpn'}">${icon('shield')}<span>VPN access</span></button>` : '',
   ].join('');
 
-  const other = { runners: 'Your runners', sites: 'Your websites', ports: 'Your ports' }[state.view];
-  $('#list-label').textContent = other ?? 'Your servers';
-  $('#vm-list').hidden = !!other;
-  $('#runner-units').hidden = !other;
-  $('#runner-units').innerHTML = state.view === 'ports' ? state.ports.ports.map((p) => `
-      <li>
-        <div class="unit">
-          <span class="unit-glyph">${icon('network', { size: 18 })}</span>
-          <span class="unit-text"><span class="unit-name">${p.port}</span><span class="unit-meta">${esc(serverOf(p))}, port ${p.target}</span></span>
-        </div>
-      </li>`).join('') || '<li class="side-empty">No ports yet</li>' : state.view === 'sites' ? state.sites.sites.map((s) => `
-      <li>
-        <div class="unit">
-          <span class="unit-glyph">${icon('globe', { size: 18 })}</span>
-          <span class="unit-text"><span class="unit-name">${esc(s.name)}</span><span class="unit-meta">${esc(serverOf(s))}</span></span>
-        </div>
-      </li>`).join('') || '<li class="side-empty">No websites yet</li>' : (state.runners?.runners ?? []).map((r) => `
-      <li>
-        <div class="unit">
-          <span class="unit-glyph status-${{ online: 'running', failed: 'failed' }[r.state] ?? 'busy'}">${osIcon(FORGES[r.forge]?.icons[0], 18)}<i class="led"></i></span>
-          <span class="unit-text">
-            <span class="unit-name">${esc(r.url.replace(/^https:\/\//, '').split('/').slice(-2).join('/'))}</span>
-            <span class="unit-meta">${esc(RUNNER_STATE[r.state]?.[1] ?? r.state)}</span>
-          </span>
-        </div>
-      </li>`).join('') || '<li class="side-empty">No runners yet</li>';
-
-  const { asked } = state.account;
-  $('#vm-list').innerHTML = state.vms.length || asked ? state.vms.map((vm) => `
-      <li>
-        <button class="unit" data-vmid="${vm.vmid}" aria-current="${state.view === 'server' && vm.vmid === state.selected}">
-          <span class="unit-glyph status-${statusOf(vm)}">${osIcon(vm.distro ?? vm.os, 18)}<i class="led"></i></span>
-          <span class="unit-text">
-            <span class="unit-name">${esc(vm.name)}</span>
-            <span class="unit-meta">${esc(statusWord(vm))}</span>
-          </span>
-        </button>
-      </li>`).join('') + (asked ? `
-      <li>
-        <div class="unit waiting">
-          <span class="unit-glyph status-busy">${osIcon(asked.distro, 18)}<i class="led"></i></span>
-          <span class="unit-text"><span class="unit-name">New server</span><span class="unit-meta">Creating…</span></span>
-        </div>
-      </li>` : '')
-    : '<li class="side-empty">No servers yet</li>';
 }
-
-$('#vm-list').addEventListener('click', (e) => {
-  const btn = e.target.closest('.unit');
-  if (btn) select(Number(btn.dataset.vmid));
-});
 
 // ---------- overview ---------------------------------------------------------
 // TekitUp: the panel opens on the service that the person used last.
@@ -2107,7 +2057,7 @@ $('#sidebar-toggle').addEventListener('click', () => {
 });
 // Close the mobile menu after choosing something in it.
 $('.sidebar').addEventListener('click', (e) => {
-  if (e.target.closest('.nav-item, .unit')) {
+  if (e.target.closest('.nav-item')) {
     $('#app-view').classList.remove('nav-open');
     $('#sidebar-toggle').setAttribute('aria-expanded', 'false');
   }

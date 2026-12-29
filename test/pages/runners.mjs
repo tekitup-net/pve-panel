@@ -57,7 +57,7 @@ try {
   ok('the VM says online', (await vm('2a0c:b641:891:1::42', { state: 'online' })).status === 204);
   await h.waitForSelector('#runner-list .pill-running:has-text("Online")'); ok('online, without reloading', true);
 
-  ok('menu: under the services, the list of the open one', await h.textContent('#list-label') === 'Your runners' && await h.isHidden('#vm-list') && await h.locator('#runner-units .unit:has-text("lena/project")').count() === 1);
+  ok('menu: the open service, and no list under the services', await h.getAttribute('#nav-runners', 'aria-current') === 'true' && await h.locator('.sidebar .unit, #list-label').count() === 0);
   ok('menu: a count on each service', await h.textContent('#nav-overview .count') === '1' && await h.textContent('#nav-runners .count') === '1');
   // The admin gives one more, and that one fails.
   const ad = await open(st.adminUrl, ADMIN.email, ADMIN.password);
@@ -91,7 +91,7 @@ try {
   await h.goto(st.customerUrl); await h.waitForSelector('#runner-list');
   ok('the panel opens again on the service used last', await h.getAttribute('#nav-runners', 'aria-current') === 'true');
   await h.click('#nav-overview'); await h.waitForSelector('h1:text-is("Servers")');
-  ok('Servers: its own list, same shape', await h.textContent('#list-label') === 'Your servers' && await h.isHidden('#runner-units') && await h.locator('#vm-list .unit').count() === 1);
+  ok('Servers: the menu says where we are', await h.getAttribute('#nav-overview', 'aria-current') === 'true' && await h.locator('.sidebar .unit').count() === 0);
   await shot(h, 'servers-page');
   const d = await open(st.customerUrl, 'lena@epitech.example', 'another-long-password', 'dark');
   await d.waitForSelector('#nav-runners'); await d.click('#nav-runners'); await d.waitForSelector('#runner-form'); await shot(d, 'runners-dark');
