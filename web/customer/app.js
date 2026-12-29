@@ -149,9 +149,11 @@ function renderList() {
       ? `<button class="nav-item" id="nav-ports" aria-current="${state.view === 'ports'}">${icon('network')}<span>Ports</span><span class="count">${state.ports.ports.length || ''}</span></button>` : '',
     state.account.canCreate
       ? `<button class="nav-item" id="new-server" aria-current="${state.view === 'create'}">${icon('plus')}<span>New server</span></button>` : '',
-    // Not a service: where to ask us. The number is the open requests.
+    // Not a service: where to ask us. The number is the answers to read, in red, or else the open requests.
     state.support
-      ? `<button class="nav-item" id="nav-support" aria-current="${state.view === 'support'}">${icon('mail')}<span>Support</span><span class="count">${state.support.tickets.filter((t) => t.state === 'open').length || ''}</span></button>` : '',
+      ? `<button class="nav-item" id="nav-support" aria-current="${state.view === 'support'}">${icon('mail')}<span>Support</span>${unread()
+        ? `<span class="count alert" title="Answers to read">${unread()}</span>`
+        : `<span class="count">${state.support.tickets.filter((t) => t.state === 'open').length || ''}</span>`}</button>` : '',
     state.account.vpn?.enabled
       ? `<button class="nav-item" id="vpn-access" aria-current="${state.view === 'vpn'}">${icon('shield')}<span>VPN access</span></button>` : '',
   ].join('');
@@ -2452,6 +2454,7 @@ $('#detail').addEventListener('click', async (e) => {
 const when = (utc) => new Date(`${utc.replace(' ', 'T')}Z`).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 const ticketTag = (t) => (t.state === 'closed' ? '<span class="tag">Closed</span>'
   : t.answered ? '<span class="tag warn">Answered</span>' : '<span class="tag">Open</span>');
+const unread = () => state.support?.tickets.filter((t) => t.unread).length ?? 0;
 const ticketServer = (t) => (t.vmid ? state.vms.find((v) => v.vmid === t.vmid)?.name ?? `Server ${t.vmid}` : '');
 
 async function openSupport(id = null) {
@@ -2468,7 +2471,9 @@ async function openSupport(id = null) {
 async function loadSupport(quiet = false) {
   const id = state.ticketId;
   try {
-    const now = [await api('/api/tickets'), id ? await api(`/api/tickets/${id}`) : null];
+    // The request first: opening it reads it, and the list that follows says so.
+    const ticket = id ? await api(`/api/tickets/${id}`) : null;
+    const now = [await api('/api/tickets'), ticket];
     if (id !== state.ticketId || state.view !== 'support') return; // the person went elsewhere meanwhile
     if (JSON.stringify(now) === JSON.stringify([state.support, state.ticket])) return;
     [state.support, state.ticket] = now;
@@ -2479,6 +2484,15 @@ async function loadSupport(quiet = false) {
     fail(err);
     if (id && id === state.ticketId) openSupport();
   }
+}
+
+// Every 10 s, on every page: the number of the menu, and a word when we answered.
+async function pollSupport() {
+  const before = unread();
+  if (state.view === 'support') await loadSupport(true);
+  else state.support = await api('/api/tickets').catch(() => state.support);
+  if (unread() !== before) renderList();
+  if (unread() > before) toast('Support answered your request');
 }
 
 function renderSupport() {
@@ -2504,7 +2518,7 @@ function renderSupport() {
             <tbody>
               ${tickets.map((x) => `
                 <tr>
-                  <td><a href="#support-${x.id}" data-ticket="${x.id}">${esc(x.subject)}</a></td>
+                  <td><a href="#support-${x.id}" data-ticket="${x.id}" class="${x.unread ? 'unread' : ''}">${esc(x.subject)}</a></td>
                   <td>${esc(ticketServer(x)) || '–'}</td>
                   <td>${ticketTag(x)}</td>
                   <td>${when(x.updatedAt)}</td>
@@ -2911,7 +2925,7 @@ async function startApp(me) {
     if (offered !== offer()) renderList();
 
     if (state.view === 'runners' && tick % 5 === 0) loadRunners();
-    if (state.view === 'support') loadSupport(true); // an answer shows by itself
+    if (state.support) pollSupport(); // an answer shows by itself, and the menu says so on every page
     if (state.view === 'overview') {
       // Redraw only when something visible changed (keeps keyboard focus otherwise).
       const after = state.vms.map((v) => `${v.vmid}/${lookOf(v)}`).join();

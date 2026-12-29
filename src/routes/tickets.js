@@ -11,10 +11,11 @@ const MAX_OPEN = 5;
 const line = { type: 'string', maxLength: 120, pattern: '^[^\\r\\n]*\\S[^\\r\\n]*$' }; // one line, not blank: it goes in the subject of an email
 const body = { type: 'string', maxLength: 5000, pattern: '\\S' };
 
-// answered: the last message is ours, so it is the person who has something to read.
+// answered: the last message is ours, so it is the person who has something to read. unread: and they have not opened it since.
 export const TICKETS = `SELECT t.id, t.subject, t.vmid, t.state, t.created_at AS createdAt, t.updated_at AS updatedAt,
-  COALESCE((SELECT m.staff FROM ticket_messages m WHERE m.ticket_id = t.id ORDER BY m.id DESC LIMIT 1), 0) AS answered`;
-export const shape = (t) => ({ ...t, answered: !!t.answered });
+  COALESCE((SELECT m.staff FROM ticket_messages m WHERE m.ticket_id = t.id ORDER BY m.id DESC LIMIT 1), 0) AS answered,
+  COALESCE((SELECT m.staff AND m.id > t.read_id FROM ticket_messages m WHERE m.ticket_id = t.id ORDER BY m.id DESC LIMIT 1), 0) AS unread`;
+export const shape = (t) => ({ ...t, answered: !!t.answered, unread: !!t.unread });
 
 /** A message in a request: it opens a closed one again, and the other side is told by email. */
 export function write(req, ticket, text, staff) {
@@ -73,8 +74,10 @@ export default async function ticketRoutes(app) {
   app.get('/api/tickets/:id', signedIn, async (req, reply) => {
     const ticket = db.prepare(`${TICKETS} FROM tickets t WHERE t.id = ? AND t.user_id = ?`).get(Number(req.params.id) || 0, req.account.id);
     if (!ticket) return missing(reply);
+    // Opening a request reads it: the number in the menu goes.
+    db.prepare('UPDATE tickets SET read_id = (SELECT COALESCE(MAX(id), 0) FROM ticket_messages WHERE ticket_id = ?) WHERE id = ?').run(ticket.id, ticket.id);
     return {
-      ticket: shape(ticket),
+      ticket: { ...shape(ticket), unread: false },
       messages: db.prepare('SELECT staff, body, created_at AS createdAt FROM ticket_messages WHERE ticket_id = ? ORDER BY id').all(ticket.id).map((m) => ({ ...m, staff: !!m.staff })),
     };
   });

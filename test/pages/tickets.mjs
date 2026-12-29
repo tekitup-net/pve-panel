@@ -60,12 +60,17 @@ try {
   await c.post('/api/tickets', { subject: 'A public IPv4 address', body: 'For a game server.' });
   await a.post('/api/admin/tickets/2/messages', { body: 'Done: 191.96.88.80.' });
   await h.waitForSelector('#detail tbody tr:has-text("Answered")', { timeout: 14000 }); ok('list: an answer shows by itself', await h.textContent('#nav-support .count') === '1');
+  await h.waitForSelector('#toasts :text("Support answered your request")');
+  ok('an answer to read: the number in red, the request in bold, and a word', await h.textContent('#nav-support .count.alert') === '1' && await h.locator('a.unread[data-ticket="2"]').count() === 1);
   await shot(h, 'support-list');
   await h.setViewportSize({ width: 390, height: 850 }); ok('phone: nothing overflows', await h.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); await shot(h, 'support-phone');
   await h.setViewportSize({ width: 1300, height: 900 });
-  await h.click('[data-ticket="2"]'); await h.waitForSelector('.msg.staff'); await h.reload(); await h.waitForSelector('.msg.staff');
+  await h.click('[data-ticket="2"]'); await h.waitForSelector('.msg.staff'); await h.waitForSelector('#nav-support .count:not(.alert)');
+  ok('opened: read, the number is the open requests again', await h.textContent('#nav-support .count') === '1'); await h.reload(); await h.waitForSelector('.msg.staff');
   ok('the address of a request opens it again', await h.textContent('#detail h1') === 'A public IPv4 address');
   await h.goto(`${st.customerUrl}/#support-99`); await h.reload(); await h.waitForSelector('#ticket-form'); ok('a request that is not theirs: back to the list', new URL(h.url()).hash === '#support');
+  await h.click('#nav-overview'); await h.waitForSelector('#detail h1:text-is("Servers")'); await a.post('/api/admin/tickets/2/messages', { body: 'One more thing: it is in the Overview tab.' });
+  await h.waitForSelector('#nav-support .count.alert', { timeout: 14000 }); ok('on another page too: the number in red and a word', await h.locator('#toasts :text("Support answered your request")').count() === 1); await shot(h, 'support-notified');
 
   // The admin closes, opens again, and the log says who did what.
   await ad.click('[data-admin-tab="tickets"]'); await ad.waitForSelector('[data-ticket-open="2"]'); await ad.click('[data-ticket-open="2"]'); await ad.waitForSelector('#ticket-answer');

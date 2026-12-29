@@ -59,8 +59,12 @@ test('we answer in the administration: the person reads it, without the name of 
   assert.equal((await admin.post('/api/admin/tickets/99/messages', { body: 'Hello' })).status, 404);
   assert.equal((await admin.post('/api/admin/tickets/1/messages', { body: 'Your firewall blocks it: run "ufw allow 22".' })).status, 201);
 
+  assert.equal((await lena.get('/api/tickets')).json.tickets[0].unread, true, 'an answer to read');
   const seen = (await lena.get('/api/tickets/1')).json;
   assert.equal(seen.ticket.answered, true);
+  assert.deepEqual((({ answered, unread }) => ({ answered, unread }))((await lena.get('/api/tickets')).json.tickets[0]), { answered: true, unread: false }, 'read once opened');
+  assert.equal((await admin.get('/api/admin/tickets/1')).status, 200);
+  assert.equal(db.prepare('SELECT read_id FROM tickets WHERE id = 1').get().read_id, 2, 'our reading it does not count as theirs');
   assert.deepEqual(seen.messages[1], { staff: true, body: 'Your firewall blocks it: run "ufw allow 22".', createdAt: seen.messages[1].createdAt });
   assert.deepEqual((await admin.get('/api/admin/tickets/1')).json.messages.map((m) => m.author), ['lena@example.com', ADMIN.email]);
 
@@ -78,7 +82,7 @@ test('a reply opens a closed request again, and we can answer and close at once'
   assert.equal((await lena.get('/api/tickets')).json.tickets[0].state, 'open');
 
   assert.equal((await admin.post('/api/admin/tickets/1/messages', { body: 'Done.', close: true })).status, 201);
-  assert.deepEqual((({ state, answered }) => ({ state, answered }))((await lena.get('/api/tickets')).json.tickets[0]), { state: 'closed', answered: true });
+  assert.deepEqual((({ state, answered, unread }) => ({ state, answered, unread }))((await lena.get('/api/tickets')).json.tickets[0]), { state: 'closed', answered: true, unread: true }, 'closed, and still to read');
   assert.equal((await admin.post('/api/admin/tickets/1/state', { state: 'open' })).status, 204);
   assert.equal((await admin.post('/api/admin/tickets/1/state', { state: 'lost' })).status, 400);
   assert.equal((await lena.get('/api/tickets')).json.tickets[0].state, 'open');

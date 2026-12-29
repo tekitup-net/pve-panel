@@ -1229,6 +1229,8 @@ dialog::backdrop { background: color-mix(in srgb, #0b151b 42%, transparent); bac
 .msg-head { display: flex; gap: 10px; align-items: baseline; font-size: 13.5px; margin-bottom: 4px; }
 .msg-body { white-space: pre-wrap; overflow-wrap: anywhere; }
 textarea.msg-field { font-family: inherit; font-size: 15px; font-weight: 400; }
+.count.alert { background: var(--danger); color: var(--signal-ink); }
+a.unread { font-weight: 700; }
 .link-btn.ticket-link { color: var(--accent); text-decoration: underline; text-align: left; }
 .ticket-line { display: flex; gap: 10px; align-items: center; }
 .ticket-line .tag, td > .tag { margin-left: 0; }
