@@ -1,6 +1,6 @@
 // Starts a complete, isolated test environment:
 //   simulated Proxmox (mock-pve.mjs) + optional SMTP capture + the real panel
-//   (src/server.js) as a child process, on free ports with a temporary database.
+//   (dist/main.js, built from src/) as a child process, on free ports with a temporary database.
 // Each test file gets its own stack, so files can run in parallel.
 
 import { spawn } from 'node:child_process';
@@ -140,7 +140,7 @@ export async function startStack({ env = {}, mail = false } = {}) {
     AGENT_UNRESPONSIVE_SECONDS: '15',
     ...env,
   };
-  const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'src/server.js'], {
+  const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'dist/main.js'], {
     cwd: root, env: childEnv, stdio: ['ignore', 'pipe', 'pipe'],
   });
   const output = [];

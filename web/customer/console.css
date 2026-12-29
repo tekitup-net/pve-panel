@@ -1,3 +1,6 @@
+/* The terminal of the text console, before our own rules for it. */
+@import "@xterm/xterm/css/xterm.css";
+
 .console-page { display: flex; flex-direction: column; height: 100%; background: #000; }
 .console-bar {
   display: flex; align-items: center; gap: 10px; padding: 8px 12px;

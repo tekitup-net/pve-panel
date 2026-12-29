@@ -201,7 +201,7 @@ test('the owner renames and deletes, someone it is shared with does not', async 
 test('the first start with quotas: nobody loses what they had, and nobody gets a server they did not ask for', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'quota-'));
   const file = path.join(dir, 'panel.db');
-  const start = () => execFileSync(process.execPath, ['--disable-warning=ExperimentalWarning', '--input-type=module', '-e', "await import('./src/db.js')"],
+  const start = () => execFileSync(process.execPath, ['--disable-warning=ExperimentalWarning', '--input-type=module', '-e', "await import('./dist/db.js')"],
     { env: { ...process.env, JWT_SECRET: 'x'.repeat(40), PVE_URL: stack.mock.url, PVE_TOKEN_ID: 'a@pve!b', PVE_TOKEN_SECRET: 'x', DOTENV_CONFIG_PATH: path.join(dir, 'none'), DB_PATH: file }, encoding: 'utf8' });
   start();
   const old = new DatabaseSync(file);

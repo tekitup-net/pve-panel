@@ -2,7 +2,7 @@ import '../support/unit-env.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
-import { hotp, checkCode, base32Encode, base32Decode } from '../../src/totp.js';
+import { hotp, checkCode, base32Encode, base32Decode } from '../../dist/totp.js';
 import { totp as independentTotp } from '../support/stack.mjs';
 
 const RFC_KEY = Buffer.from('12345678901234567890');

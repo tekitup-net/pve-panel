@@ -2,8 +2,8 @@
 // servers are nodes around it (coloured by status), the VPN sits on top.
 // Returns an SVG string; nodes carry data-vmid / data-open for click handling.
 
-import { esc } from '/shared/ui.js';
-import { customOsIcon } from '/shared/icons.js';
+import { esc } from '../shared/ui.js';
+import { customOsIcon } from '../shared/icons.js';
 
 const W = 720, H = 330, CX = 360, CY = 172, RX = 262, RY = 104;
 const MAX_NODES = 11;

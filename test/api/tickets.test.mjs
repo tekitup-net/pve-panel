@@ -101,3 +101,12 @@ test('five open requests at most, and they go with the account', async () => {
   assert.deepEqual(db.prepare('SELECT COUNT(*) AS n FROM tickets').get().n, 1);
   assert.deepEqual(db.prepare('SELECT DISTINCT ticket_id FROM ticket_messages').all().map((m) => m.ticket_id), [7]);
 });
+
+// Last in this file: it uses up what one address may write in a minute.
+test('one address writes twenty messages a minute at most', async () => {
+  const sent = [];
+  for (let n = 0; n < 25; n++) sent.push((await tom.post('/api/tickets/7/messages', { body: `Again ${n}` })).status);
+  assert.equal(sent[0], 201, sent.join(' '));
+  assert.equal(sent.at(-1), 429, sent.join(' '));
+  assert.equal((await tom.get('/api/tickets')).status, 200, 'reading is not counted');
+});

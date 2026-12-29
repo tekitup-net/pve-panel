@@ -1,12 +1,13 @@
 import {
   $, esc, api, toast, fail, confirmAction, promptText, generatePassword,
   bytes, pct, duration, SignedOut, setUnauthorizedHandler,
-} from '/shared/ui.js';
-import { icon, osIcon, brandMark, applyBrand, applyTheme, isDark } from '/shared/icons.js';
-import { netMap } from '/netmap.js';
-import { signInSecondStep, renderSecurity } from '/shared/twofa.js';
-import { prepareSignIn, resumeSso } from '/shared/signin.js';
-import { renderPasskeys } from '/shared/passkeys.js';
+} from '../shared/ui.js';
+import { icon, osIcon, brandMark, applyBrand, applyTheme, isDark } from '../shared/icons.js';
+import { netMap } from './netmap.js';
+import { signInSecondStep, renderSecurity } from '../shared/twofa.js';
+import { prepareSignIn, resumeSso } from '../shared/signin.js';
+import { renderPasskeys } from '../shared/passkeys.js';
+import { showSupport } from './support/index.tsx';
 
 const brandReady = applyBrand();
 document.querySelectorAll('[data-brand-mark]').forEach((el) => { el.innerHTML = brandMark(32); });
@@ -2400,175 +2401,30 @@ $('#detail').addEventListener('click', async (e) => {
 });
 
 // ---------- support (TekitUp) ---------------------------------------------------
-// Requests to us and our answers, in place of a separate ticket system: routes/tickets.js.
-const when = (utc) => new Date(`${utc.replace(' ', 'T')}Z`).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-const ticketTag = (t) => (t.state === 'closed' ? '<span class="tag">Closed</span>'
-  : t.answered ? '<span class="tag warn">Answered</span>' : '<span class="tag">Open</span>');
+// Requests to us and our answers, in place of a separate ticket system. The page is written with React
+// (support/Support.tsx); here is only what the rest of this file needs: opening it, and the number in the menu.
 const unread = () => state.support?.tickets.filter((t) => t.unread).length ?? 0;
-const ticketServer = (t) => (t.vmid ? state.vms.find((v) => v.vmid === t.vmid)?.name ?? `Server ${t.vmid}` : '');
 
-async function openSupport(id = null) {
+function openSupport(id = null) {
   state.view = 'support';
-  state.ticketId = id;
-  state.ticket = null;
   history.replaceState(null, '', id ? `#support-${id}` : '#support');
   renderList();
-  renderSupport();
-  await loadSupport();
+  showSupport($('#detail'), { ticketId: id, servers: state.vms, known: state.support, open: openSupport, seen: seenSupport });
 }
 
-// quiet: the refresh of every 10 s, which says nothing when it fails and draws nothing when nothing changed.
-async function loadSupport(quiet = false) {
-  const id = state.ticketId;
-  try {
-    // The request first: opening it reads it, and the list that follows says so.
-    const ticket = id ? await api(`/api/tickets/${id}`) : null;
-    const now = [await api('/api/tickets'), ticket];
-    if (id !== state.ticketId || state.view !== 'support') return; // the person went elsewhere meanwhile
-    if (JSON.stringify(now) === JSON.stringify([state.support, state.ticket])) return;
-    [state.support, state.ticket] = now;
-    renderList();
-    renderSupport();
-  } catch (err) {
-    if (quiet) return;
-    fail(err);
-    if (id && id === state.ticketId) openSupport();
-  }
-}
-
-// Every 10 s, on every page: the number of the menu, and a word when we answered.
-async function pollSupport() {
+// The requests as they are now: the page Support says so while it is open, the refresh of every 10 s elsewhere.
+// The number of the menu follows, with a word when we answered.
+function seenSupport(list) {
+  if (JSON.stringify(list) === JSON.stringify(state.support)) return;
   const before = unread();
-  if (state.view === 'support') await loadSupport(true);
-  else state.support = await api('/api/tickets').catch(() => state.support);
-  if (unread() !== before) renderList();
+  state.support = list;
+  renderList();
   if (unread() > before) toast('Support answered your request');
 }
 
-function renderSupport() {
-  // What the person is typing stays when an answer arrives and the page is drawn again.
-  const fields = () => [...$('#detail').querySelectorAll('#ticket-form [name], #ticket-reply [name]')];
-  const key = (el) => `${el.form.id}/${el.name}`;
-  const typed = new Map(fields().map((el) => [key(el), el.value]));
-  const focus = fields().includes(document.activeElement) ? key(document.activeElement) : null;
-
-  const { tickets, max } = state.support;
-  const open = tickets.filter((t) => t.state === 'open').length;
-  const t = state.ticket?.ticket;
-  $('#detail').innerHTML = !state.ticketId ? `
-    <div class="detail-inner">
-      <div class="detail-head"><div>
-        <h1>Support</h1>
-        <p class="muted plan-line">Ask us here. We answer on this page and by email.</p>
-      </div></div>
-      ${tickets.length ? `
-        <div class="table-wrap">
-          <table class="table">
-            <thead><tr><th>Request</th><th>Server</th><th>State</th><th>Last message</th></tr></thead>
-            <tbody>
-              ${tickets.map((x) => `
-                <tr>
-                  <td><a href="#support-${x.id}" data-ticket="${x.id}" class="${x.unread ? 'unread' : ''}">${esc(x.subject)}</a></td>
-                  <td>${esc(ticketServer(x)) || '–'}</td>
-                  <td>${ticketTag(x)}</td>
-                  <td>${when(x.updatedAt)}</td>
-                </tr>`).join('')}
-            </tbody>
-          </table>
-        </div>` : '<p class="muted">No requests yet.</p>'}
-      <h2 class="h2">New request</h2>
-      ${open >= max ? `<p class="muted">You have ${open} open requests. Close one to open another.</p>` : `
-        <form id="ticket-form" class="runner-form" novalidate autocomplete="off">
-          <label>Subject
-            <input name="subject" required maxlength="120">
-          </label>
-          <label>Server
-            <select name="vmid"><option value="">None in particular</option>${state.vms.filter((v) => !v.sharedBy).map((v) => `<option value="${v.vmid}">${esc(v.name)}</option>`).join('')}</select>
-          </label>
-          <label>Message
-            <textarea name="body" class="msg-field" required maxlength="5000" rows="6"></textarea>
-          </label>
-          <div class="row"><button class="btn primary">Send</button></div>
-        </form>
-        <p id="ticket-error" class="form-error" role="alert"></p>`}
-    </div>` : !t ? '<div class="detail-inner"><p class="muted">Loading…</p></div>' : `
-    <div class="detail-inner">
-      <nav class="crumbs" aria-label="Breadcrumb">
-        <button class="link-btn" data-support-back>${icon('back', { size: 16 })}<span>Support</span></button>
-      </nav>
-      <div class="detail-head">
-        <div>
-          <h1>${esc(t.subject)}</h1>
-          <p class="muted plan-line ticket-line">${ticketTag(t)}<span>${esc(ticketServer(t))}</span></p>
-        </div>
-        ${t.state === 'open' ? '<button class="btn" data-ticket-close>Close request</button>' : ''}
-      </div>
-      <ol class="thread">
-        ${state.ticket.messages.map((m) => `
-          <li class="msg${m.staff ? ' staff' : ''}">
-            <p class="msg-head"><strong>${m.staff ? 'Support' : 'You'}</strong><span class="muted">${when(m.createdAt)}</span></p>
-            <p class="msg-body">${esc(m.body)}</p>
-          </li>`).join('')}
-      </ol>
-      <form id="ticket-reply" class="runner-form" novalidate autocomplete="off">
-        <label>Reply
-          <textarea name="body" class="msg-field" required maxlength="5000" rows="4"></textarea>
-          ${t.state === 'closed' ? '<span class="hint">Sending opens the request again.</span>' : ''}
-        </label>
-        <div class="row"><button class="btn primary">Send</button></div>
-      </form>
-      <p id="ticket-error" class="form-error" role="alert"></p>
-    </div>`;
-
-  for (const el of fields()) {
-    if (typed.get(key(el))) el.value = typed.get(key(el));
-    if (key(el) === focus) el.focus();
-  }
+async function pollSupport() {
+  if (state.view !== 'support') seenSupport(await api('/api/tickets').catch(() => state.support));
 }
-
-$('#detail').addEventListener('submit', async (e) => {
-  const form = e.target;
-  if (form.id !== 'ticket-form' && form.id !== 'ticket-reply') return;
-  e.preventDefault();
-  const err = $('#ticket-error');
-  err.textContent = '';
-  const text = form.body.value.trim();
-  if (!text || (form.subject && !form.subject.value.trim())) {
-    err.textContent = form.subject ? 'Write a subject and a message.' : 'Write a message.';
-    return;
-  }
-  const button = form.querySelector('button');
-  button.disabled = true;
-  try {
-    if (form.id === 'ticket-form') {
-      const { id } = await api('/api/tickets', { method: 'POST', body: { subject: form.subject.value.trim(), body: text, vmid: Number(form.vmid.value) || null } });
-      form.reset();
-      toast('Request sent');
-      await openSupport(id);
-    } else {
-      await api(`/api/tickets/${state.ticketId}/messages`, { method: 'POST', body: { body: text } });
-      form.reset();
-      await loadSupport();
-    }
-  } catch (error) {
-    err.textContent = error.message;
-    button.disabled = false;
-  }
-});
-$('#detail').addEventListener('click', async (e) => {
-  const link = e.target.closest('[data-ticket]');
-  if (link) {
-    e.preventDefault();
-    openSupport(Number(link.dataset.ticket));
-  } else if (e.target.closest('[data-support-back]')) {
-    openSupport();
-  } else if (e.target.closest('[data-ticket-close]')) {
-    try {
-      await api(`/api/tickets/${state.ticketId}/close`, { method: 'POST' });
-      await loadSupport();
-    } catch (err) { fail(err); }
-  }
-});
 
 // ---------- VPN access -------------------------------------------------------
 function ago(unixSeconds) {

@@ -3,8 +3,8 @@
 // Default target: <data dir>/backups/panel-<timestamp>.db
 import fs from 'node:fs';
 import path from 'node:path';
-import { db } from '../src/db.js';
-import { config } from '../src/config.js';
+import { db } from '../dist/db.js';
+import { config } from '../dist/config.js';
 
 const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
 const target = path.resolve(process.argv[2]

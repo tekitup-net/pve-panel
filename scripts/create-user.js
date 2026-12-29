@@ -1,6 +1,6 @@
 // Usage: npm run user:create -- <email> <password> [--admin] [--require-2fa]
 import bcrypt from 'bcryptjs';
-import { db } from '../src/db.js';
+import { db } from '../dist/db.js';
 
 const [email, password] = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 const isAdmin = process.argv.includes('--admin');

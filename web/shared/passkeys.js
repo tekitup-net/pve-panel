@@ -1,8 +1,8 @@
 // Passkeys in the browser: sign-in, and the "Passkeys" card on the account page.
-// Uses @simplewebauthn/browser (served by the panel under /vendor/webauthn/).
+// Uses @simplewebauthn/browser (bundled with the interface).
 
-import { startRegistration, startAuthentication, browserSupportsWebAuthn } from '/vendor/webauthn/index.js';
-import { api, esc, toast, fail, confirmAction, promptText } from '/shared/ui.js';
+import { startRegistration, startAuthentication, browserSupportsWebAuthn } from '@simplewebauthn/browser';
+import { api, esc, toast, fail, confirmAction, promptText } from './ui.js';
 
 /** Can this browser use passkeys here (needs WebAuthn and a secure context)? */
 export const passkeysSupported = () => window.isSecureContext && browserSupportsWebAuthn();

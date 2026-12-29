@@ -1,9 +1,9 @@
 // Sign-in page extras shared by both portals: the single sign-on button, and
 // picking up where single sign-on left off (errors, or the 2FA step).
 
-import { api, esc } from '/shared/ui.js';
-import { signInSecondStep } from '/shared/twofa.js';
-import { passkeysSupported, signInWithPasskey } from '/shared/passkeys.js';
+import { api, esc } from './ui.js';
+import { signInSecondStep } from './twofa.js';
+import { passkeysSupported, signInWithPasskey } from './passkeys.js';
 
 const SSO_ERRORS = {
   not_found: "There's no account for this sign-in. Ask your provider to add you.",

@@ -45,6 +45,9 @@ const paths = {
   windows: '<rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="M3 9h18M6 6.8h.01M8.5 6.8h.01"/>',
 };
 
+/** What is drawn inside the <svg> of an icon: for Icon.tsx, the same icon as a React element. */
+export const drawing = (name) => paths[name] ?? paths.server;
+
 export function icon(name, { size = 18, cls = '' } = {}) {
   return `<svg class="icon ${cls}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name] ?? paths.server}</svg>`;
 }

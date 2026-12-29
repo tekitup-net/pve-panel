@@ -1,6 +1,6 @@
 // Usage: npm run vm:assign -- <vmid> <email> ["Display name"]
-import { db } from '../src/db.js';
-import { locateGuest } from '../src/pve.js';
+import { db } from '../dist/db.js';
+import { locateGuest } from '../dist/pve.js';
 
 const [vmidArg, email, label] = process.argv.slice(2);
 const vmid = Number(vmidArg);

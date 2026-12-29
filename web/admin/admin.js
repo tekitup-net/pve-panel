@@ -1,7 +1,7 @@
-import { icon } from '/shared/icons.js';
-import { renderSecurity } from '/shared/twofa.js';
-import { renderPasskeys } from '/shared/passkeys.js';
-import { applyScheme } from '/shared/icons.js';
+import { icon } from '../shared/icons.js';
+import { renderSecurity } from '../shared/twofa.js';
+import { renderPasskeys } from '../shared/passkeys.js';
+import { applyScheme } from '../shared/icons.js';
 
 // Administration area: assign servers, manage customers, read the activity log.
 // Receives the shared helpers from app.js so it behaves like the rest of the panel.

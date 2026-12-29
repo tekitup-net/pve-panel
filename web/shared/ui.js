@@ -12,6 +12,12 @@ let onUnauthorized = () => {};
 /** Called when the session has expired (any 401 except from the login call). */
 export function setUnauthorizedHandler(fn) { onUnauthorized = fn; }
 
+/**
+ * One call to the API. A refusal throws an Error whose message is the sentence of the server.
+ * @param {string} path
+ * @param {{ method?: string, body?: object }} [options]
+ * @returns {Promise<any>}
+ */
 export async function api(path, { method = 'GET', body } = {}) {
   const res = await fetch(path, {
     method,

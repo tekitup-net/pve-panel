@@ -43,20 +43,25 @@ async function authPlugin(app, { scope }) {
 
   app.decorateRequest('account', null);
 
-  app.decorate('authenticate', async (req, reply) => {
+  // Whose session the request carries, or null. The routes written with NestJS ask this too (common/session.guard.ts).
+  app.decorate('accountOf', async (req) => {
     try {
       await req.jwtVerify();
     } catch {
-      return reply.code(401).send({ error: 'Sign in to continue' });
+      return null;
     }
-    if (req.user.scope !== scope) return reply.code(401).send({ error: 'Sign in to continue' });
+    if (req.user.scope !== scope) return null;
     // Re-check the database so deleted users and revoked admins lose access immediately.
     const account = findById.get(req.user.sub);
     // TekitUp: the number of a deleted account is given to the next new one. Its session must not open that one.
     const same = account?.email.toLowerCase() === String(req.user.email).toLowerCase();
-    if (!account || !same || account.deleting || (adminOnly && !account.is_admin)) {
-      return reply.code(401).send({ error: 'Sign in to continue' });
-    }
+    if (!account || !same || account.deleting || (adminOnly && !account.is_admin)) return null;
+    return account;
+  });
+
+  app.decorate('authenticate', async (req, reply) => {
+    const account = await app.accountOf(req);
+    if (!account) return reply.code(401).send({ error: 'Sign in to continue' });
     req.account = account;
   });
 

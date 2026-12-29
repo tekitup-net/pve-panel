@@ -1,4 +1,4 @@
-import '/shared/icons.js'; // the theme
+import '../shared/icons.js'; // the theme
 const vmid = Number(new URLSearchParams(location.search).get('vmid'));
 const title = document.getElementById('console-title');
 const led = document.getElementById('console-led');
@@ -22,7 +22,7 @@ async function connect() {
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';
   const url = `${proto}://${location.host}/api/console/${data.session}`;
   if (data.terminal) return openTerminal(url, data.name || `Server ${vmid}`, data.ssh, data.nixos);
-  const { default: RFB } = await import('/novnc/core/rfb.js');
+  const { default: RFB } = await import('@novnc/novnc');
   rfb = new RFB(document.getElementById('screen'), url, {
     credentials: { password: data.password },
   });
@@ -66,7 +66,7 @@ Abuse suspends the account.
 
 // The text console of Proxmox: "0:<bytes>:<text>" types, "1:<columns>:<rows>:" sizes, "2" keeps it open.
 async function openTerminal(url, name, ssh, nixos) {
-  const { Terminal } = await import('/xterm/xterm.mjs');
+  const { Terminal } = await import('@xterm/xterm');
   const screen = document.getElementById('screen');
   const font = '"JetBrains Mono Variable", monospace';
   await document.fonts.load(`16px ${font}`);

@@ -1,9 +1,19 @@
 # syntax=docker/dockerfile:1
 # pve-panel: customer panel (3000) + admin interface (3001) in one small image.
-# Pure JavaScript (no native modules), so it builds the same for amd64 and arm64.
+# No native modules, so it builds the same for amd64 and arm64.
 
 # Pinned to a patch release with the current security fixes (22.23.4: Brotli
 # CVE-2026-111497 and others). Dependabot proposes newer ones as pull requests.
+FROM node:22.23.4-bookworm-slim AS build
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY tsconfig.json ./
+COPY src ./src
+COPY web ./web
+# TypeScript to dist/, and the two interfaces to dist/web/ (Vite)
+RUN npm run build
+
 FROM node:22.23.4-bookworm-slim
 
 # Links the image on ghcr.io to its repository (also set by the CI workflow)
@@ -23,8 +33,7 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --no-audit --no-fund && npm cache clean --force
 
-COPY src ./src
-COPY web ./web
+COPY --from=build /app/dist ./dist
 COPY scripts ./scripts
 COPY docs ./docs
 
@@ -46,4 +55,4 @@ ENV PANEL_VERSION=$APP_VERSION \
     PANEL_COMMIT=$GIT_SHA \
     PANEL_BUILD_DATE=$BUILD_DATE
 
-CMD ["node", "--disable-warning=ExperimentalWarning", "src/server.js"]
+CMD ["node", "--disable-warning=ExperimentalWarning", "dist/main.js"]

@@ -1,7 +1,7 @@
 import '../support/unit-env.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { seal, open } from '../../src/secrets.js';
+import { seal, open } from '../../dist/secrets.js';
 
 test('round-trips a secret', () => {
   assert.equal(open('smtp-password', seal('smtp-password', 'mail-secret ✓')), 'mail-secret ✓');

@@ -1,10 +1,10 @@
 import {
   $, esc, api, toast, fail, confirmAction, promptText, SignedOut, setUnauthorizedHandler,
-} from '/shared/ui.js';
-import { createAdmin } from '/admin.js';
-import { brandMark, applyBrand } from '/shared/icons.js';
-import { signInSecondStep } from '/shared/twofa.js';
-import { prepareSignIn, resumeSso } from '/shared/signin.js';
+} from '../shared/ui.js';
+import { createAdmin } from './admin.js';
+import { brandMark, applyBrand } from '../shared/icons.js';
+import { signInSecondStep } from '../shared/twofa.js';
+import { prepareSignIn, resumeSso } from '../shared/signin.js';
 
 applyBrand('Administration');
 document.querySelectorAll('[data-brand-mark]').forEach((el) => { el.innerHTML = brandMark(28); });

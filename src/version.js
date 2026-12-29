@@ -51,6 +51,9 @@ export function compareVersions(a, b) {
 /**
  * Latest published GitHub release, cached for 6 hours. Never throws: returns
  * { checked:false, reason } when disabled or GitHub can't be reached.
+ *
+ * @typedef {{ version: string, url: string, publishedAt: string, name: string }} Release
+ * @returns {Promise<{ checked: boolean, reason?: string, latest?: Release | null, updateAvailable?: boolean }>}
  */
 export async function updateStatus({ force = false } = {}) {
   if (!enabled) return { checked: false, reason: process.env.UPDATE_CHECK === 'false' ? 'disabled' : 'no repository' };

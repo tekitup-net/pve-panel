@@ -13,7 +13,7 @@ const STATUS = ['/bin/bash', '-c', 'tailscale status --json'];
 before(async () => {
   mock = await startMockPve();
   process.env.PVE_URL = mock.url;              // read when config.js loads
-  ({ agentExec, AgentResultLost } = await import('../../src/agent.js'));
+  ({ agentExec, AgentResultLost } = await import('../../dist/agent.js'));
 });
 after(() => mock.close());
 

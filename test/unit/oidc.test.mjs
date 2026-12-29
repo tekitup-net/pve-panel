@@ -1,9 +1,9 @@
 import '../support/unit-env.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { db } from '../../src/db.js';
-import { idpUsedMfa, resolveAccount, secondStep } from '../../src/oidc.js';
-import { config } from '../../src/config.js';
+import { db } from '../../dist/db.js';
+import { idpUsedMfa, resolveAccount, secondStep } from '../../dist/oidc.js';
+import { config } from '../../dist/config.js';
 
 const ISS = 'https://id.example.com';
 const addUser = (email, isAdmin = 0) => Number(db.prepare(

@@ -1,7 +1,7 @@
 import '../support/unit-env.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { compareVersions } from '../../src/version.js';
+import { compareVersions } from '../../dist/version.js';
 
 test('compares versions numerically, not as text', () => {
   assert.equal(compareVersions('1.10.0', '1.9.9'), 1);

@@ -1,7 +1,7 @@
 import '../support/unit-env.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { db, purgeAudit } from '../../src/db.js';
+import { db, purgeAudit } from '../../dist/db.js';
 
 test('TekitUp: the audit log forgets where a connection came from after one year, and the line after five', () => {
   const add = db.prepare("INSERT INTO audit_log (action, detail, ip, created_at) VALUES (?, ?, '203.0.113.7', datetime('now', ?))");
@@ -18,7 +18,7 @@ test('TekitUp: the audit log forgets where a connection came from after one year
 });
 
 test('TekitUp: a support request goes one year after it was closed, with its messages; an open one stays', async () => {
-  const { purgeTickets } = await import('../../src/db.js');
+  const { purgeTickets } = await import('../../dist/db.js');
   const user = db.prepare("INSERT INTO users (email, password_hash) VALUES ('old@example.com', 'x') RETURNING id").get().id;
   const add = db.prepare("INSERT INTO tickets (user_id, subject, state, created_at, closed_at) VALUES (?, ?, ?, datetime('now', '-2 years'), datetime('now', ?)) RETURNING id");
   for (const [subject, state, closed] of [['old and open', 'open', null], ['closed lately', 'closed', '-11 months'], ['closed long ago', 'closed', '-13 months']]) {

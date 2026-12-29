@@ -435,7 +435,13 @@ const insertAudit = db.prepare(
   'INSERT INTO audit_log (user_id, vmid, action, detail, ip) VALUES (?, ?, ?, ?, ?)'
 );
 
-/** `req` may be a Fastify request or any { account: { id }, ip } object. */
+/**
+ * `req` may be a Fastify request or any { account: { id }, ip } object.
+ * @param {{ account?: { id: number } | null, ip: string }} req
+ * @param {number | null | undefined} vmid
+ * @param {string} action
+ * @param {object | null} [detail]
+ */
 export function audit(req, vmid, action, detail = null) {
   insertAudit.run(
     req.account?.id ?? null,

@@ -2,7 +2,7 @@
 // interface: the code step at sign-in, the setup wizard (QR code + first code),
 // the recovery codes screen, and the "Account" security panel.
 
-import { api, esc, toast, fail, confirmAction, promptText } from '/shared/ui.js';
+import { api, esc, toast, fail, confirmAction, promptText } from './ui.js';
 
 const CODE_INPUT = `<input name="code" required inputmode="numeric" autocomplete="one-time-code"
   class="code-input" maxlength="6" pattern="[0-9]{6}" placeholder="000000" aria-label="6-digit code">`;

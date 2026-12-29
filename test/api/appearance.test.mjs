@@ -32,9 +32,11 @@ test('unknown schemes are refused; customers cannot change it', async () => {
 });
 
 test('every scheme has CSS for light and dark mode', async () => {
-  const css = (await stack.customer().get('/shared/styles.css')).text;
+  // The stylesheet as it is served: Vite built it, and its name changes with its content.
+  const page = (await stack.customer().get('/')).text;
+  const css = (await stack.customer().get(page.match(/href="(\/assets\/[^"]+\.css)"/)[1])).text.replaceAll('"', '');
   for (const id of ['forest', 'ember', 'orchid', 'graphite']) {
-    assert.equal(css.split(`:root[data-scheme="${id}"]`).length - 1, 2, `${id}: light + dark block`);
+    assert.equal(css.split(`:root[data-scheme=${id}]`).length - 1, 2, `${id}: light + dark block`);
   }
 });
 

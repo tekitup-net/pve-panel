@@ -2,8 +2,8 @@
 // who lost their phone and recovery codes). If 2FA is required for the account,
 // it is set up again at the next sign-in.
 // Usage: npm run user:reset-2fa -- <email>
-import { db } from '../src/db.js';
-import { reset } from '../src/totp.js';
+import { db } from '../dist/db.js';
+import { reset } from '../dist/totp.js';
 
 const email = process.argv[2];
 if (!email) {
