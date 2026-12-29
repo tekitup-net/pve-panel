@@ -603,6 +603,9 @@ function renderOverview(body) {
   const addresses = (family) => vm.ips?.filter((ip) => ip.includes(':') === (family === 6))
     .map((ip) => `<div><span class="mono">${esc(ip)}</span>${/^10\./.test(ip) ? ' <span class="muted">private, not reachable from the Internet</span>' : ''}</div>`)
     .join('') || `<span class="muted">${none}</span>`;
+  // TekitUp: a server has a private IPv4 address unless we gave it a public one by hand (the tag ip-…).
+  const askIpv4 = vm.ips?.some((ip) => !ip.includes(':') && !/^10\./.test(ip)) ? ''
+    : '<div class="muted">For a public IPv4 address, ask us on Discord or at <a href="mailto:contact@tekitup.net">contact@tekitup.net</a>.</div>';
 
   body.innerHTML = `
     <dl class="specs">
@@ -613,7 +616,7 @@ function renderOverview(body) {
       <div><dt>${specIcon('disk')}Disk</dt><dd>${bytes(vm.maxdisk)}</dd></div>
     </dl>
     <dl class="specs cols-2">
-      <div><dt>${specIcon('globe')}IPv4</dt><dd>${addresses(4)}</dd></div>
+      <div><dt>${specIcon('globe')}IPv4</dt><dd>${addresses(4)}${askIpv4}</dd></div>
       <div><dt>${specIcon('globe')}IPv6</dt><dd>${addresses(6)}</dd></div>
     </dl>
     ${vm.pendingSize ? `
