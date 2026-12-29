@@ -188,6 +188,26 @@ db.exec(`CREATE TABLE IF NOT EXISTS ports (
   address TEXT NOT NULL,
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 )`);
+// TekitUp: support requests, see routes/tickets.js. vmid: the server it is about, a plain number so that the request
+// outlives the server. staff: 1 for an answer of ours, whose author the person is not told.
+db.exec(`CREATE TABLE IF NOT EXISTS tickets (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  vmid INTEGER,
+  subject TEXT NOT NULL,
+  state TEXT NOT NULL DEFAULT 'open',
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  closed_at TEXT
+);
+CREATE TABLE IF NOT EXISTS ticket_messages (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  ticket_id INTEGER NOT NULL REFERENCES tickets(id) ON DELETE CASCADE,
+  author_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  staff INTEGER NOT NULL DEFAULT 0,
+  body TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+)`);
 // TekitUp: the list of members, kept in the Members tab. provision-fr-mlh1 reads it and makes servers for these people only.
 db.exec('CREATE TABLE IF NOT EXISTS students (email TEXT PRIMARY KEY, added_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)');
 addColumn('vms', 'reinstall', 'TEXT');
@@ -431,5 +451,11 @@ export function purgeAudit() {
   db.exec(`UPDATE audit_log SET ip = NULL WHERE ip IS NOT NULL AND created_at < datetime('now', '-1 year');
            DELETE FROM audit_log WHERE created_at < datetime('now', '-5 years')`);
 }
-purgeAudit();
-setInterval(purgeAudit, 24 * 3600_000).unref();
+
+// TekitUp: a support request and its messages go one year after it was closed. An open one stays.
+export function purgeTickets() {
+  db.exec("DELETE FROM tickets WHERE state = 'closed' AND closed_at < datetime('now', '-1 year')");
+}
+const purge = () => { purgeAudit(); purgeTickets(); };
+purge();
+setInterval(purge, 24 * 3600_000).unref();

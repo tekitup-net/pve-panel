@@ -95,6 +95,8 @@ export const config = {
   },
   // TekitUp: ports, see routes/ports.js. host: the public IPv4 address of the gateway, shown to the person;
   // empty, the service is off. first to last: the ports that the gateway listens on. max: ports for one person.
+  // TekitUp: support requests, see routes/tickets.js. email: who is told of a new request or a reply; empty: nobody.
+  support: { email: process.env.SUPPORT_EMAIL || '' },
   ports: {
     host: process.env.PORTS_HOST || '',
     first: Number(process.env.PORTS_FIRST) || 20000,

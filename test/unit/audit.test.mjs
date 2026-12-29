@@ -16,3 +16,15 @@ test('TekitUp: the audit log forgets where a connection came from after one year
     { action: 'admin_user_delete', detail: '{"email":"gone@example.com"}', ip: null },
   ]);
 });
+
+test('TekitUp: a support request goes one year after it was closed, with its messages; an open one stays', async () => {
+  const { purgeTickets } = await import('../../src/db.js');
+  const user = db.prepare("INSERT INTO users (email, password_hash) VALUES ('old@example.com', 'x') RETURNING id").get().id;
+  const add = db.prepare("INSERT INTO tickets (user_id, subject, state, created_at, closed_at) VALUES (?, ?, ?, datetime('now', '-2 years'), datetime('now', ?)) RETURNING id");
+  for (const [subject, state, closed] of [['old and open', 'open', null], ['closed lately', 'closed', '-11 months'], ['closed long ago', 'closed', '-13 months']]) {
+    db.prepare('INSERT INTO ticket_messages (ticket_id, author_id, body) VALUES (?, ?, ?)').run(add.get(user, subject, state, closed).id, user, 'Hello');
+  }
+  purgeTickets();
+  assert.deepEqual(db.prepare('SELECT subject FROM tickets ORDER BY id').all().map((t) => t.subject), ['old and open', 'closed lately']);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM ticket_messages').get().n, 2);
+});

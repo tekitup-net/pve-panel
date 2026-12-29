@@ -189,6 +189,24 @@ export function testMessage(to) {
   };
 }
 
+// ---- Support requests (TekitUp) -----------------------------------------------------------
+// staff: our answer, for the person. Otherwise a request or a reply of the person, for us.
+export function ticketMessage({ id, subject, body, staff, from, vmid }) {
+  const panel = staff ? emailSettings().panelUrl : config.oidc.publicUrl.admin;
+  const title = staff ? 'We answered your request' : `Request from ${from}${vmid ? `, server ${vmid}` : ''}`;
+  const where = staff ? 'Reply in the panel, not to this email.' : 'Answer in the Tickets tab of the administration.';
+  return {
+    subject: `[${config.brand.name} #${id}] ${subject}`,
+    text: `${title}\n\n${body}\n\n${where}${panel ? `\n${panel}${staff ? `/#support-${id}` : ''}` : ''}`,
+    html: layout({
+      title,
+      paragraphs: [esc(body).replace(/\n/g, '<br>')],
+      button: staff && panel ? { href: `${panel}/#support-${id}`, label: 'Open the request' } : null,
+      footer: esc(where),
+    }),
+  };
+}
+
 // ---- Expiry -----------------------------------------------------------------------------
 
 const fmtDate = (iso) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });

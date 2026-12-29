@@ -25,6 +25,7 @@ import { networkOf, allNetworks } from '../network.js';
 import { adminOverview, removeDevice, syncGateway } from '../vpn.js';
 import { config } from '../config.js';
 import { isSuspended, isCustom } from './vms.js';
+import { TICKETS, shape, write as writeTicket, setState as setTicketState } from './tickets.js';
 
 const PASSWORD = { type: 'string', minLength: 12, maxLength: 200 };
 
@@ -313,6 +314,52 @@ export default async function adminRoutes(app) {
     sites: db.prepare('SELECT s.name, s.vmid, u.email FROM sites s JOIN users u ON u.id = s.user_id ORDER BY s.name').all(),
     ports: db.prepare('SELECT p.port, p.target, p.vmid, u.email FROM ports p JOIN users u ON u.id = p.user_id ORDER BY p.port').all(),
   }));
+
+  // TekitUp: support requests (routes/tickets.js). The open ones first, and first of all those that wait for us.
+  app.get('/api/admin/tickets', async () => db.prepare(`${TICKETS}, u.email FROM tickets t JOIN users u ON u.id = t.user_id
+    ORDER BY t.state = 'closed', answered, t.updated_at DESC, t.id DESC LIMIT 500`).all().map(shape));
+
+  const ticketOf = (req) => db.prepare(`${TICKETS}, t.user_id, u.email FROM tickets t JOIN users u ON u.id = t.user_id WHERE t.id = ?`).get(Number(req.params.id) || 0);
+
+  app.get('/api/admin/tickets/:id', async (req, reply) => {
+    const ticket = ticketOf(req);
+    if (!ticket) return reply.code(404).send({ error: 'Request not found' });
+    return {
+      ticket: shape(ticket),
+      messages: db.prepare(`SELECT m.staff, m.body, m.created_at AS createdAt, a.email AS author
+        FROM ticket_messages m LEFT JOIN users a ON a.id = m.author_id WHERE m.ticket_id = ? ORDER BY m.id`).all(ticket.id).map((m) => ({ ...m, staff: !!m.staff })),
+    };
+  });
+
+  app.post('/api/admin/tickets/:id/messages', {
+    schema: {
+      body: {
+        type: 'object',
+        required: ['body'],
+        additionalProperties: false,
+        properties: { body: { type: 'string', maxLength: 5000, pattern: '\\S' }, close: { type: 'boolean' } },
+      },
+    },
+  }, async (req, reply) => {
+    const ticket = ticketOf(req);
+    if (!ticket) return reply.code(404).send({ error: 'Request not found' });
+    writeTicket(req, ticket, req.body.body, true);
+    if (req.body.close) setTicketState(ticket.id, 'closed');
+    audit(req, ticket.vmid, 'admin_ticket_answered', { ticket: ticket.id, email: ticket.email, closed: !!req.body.close });
+    return reply.code(201).send();
+  });
+
+  app.post('/api/admin/tickets/:id/state', {
+    schema: { body: { type: 'object', required: ['state'], additionalProperties: false, properties: { state: { enum: ['open', 'closed'] } } } },
+  }, async (req, reply) => {
+    const ticket = ticketOf(req);
+    if (!ticket) return reply.code(404).send({ error: 'Request not found' });
+    if (ticket.state !== req.body.state) {
+      setTicketState(ticket.id, req.body.state);
+      audit(req, ticket.vmid, req.body.state === 'closed' ? 'admin_ticket_closed' : 'admin_ticket_reopened', { ticket: ticket.id, email: ticket.email });
+    }
+    return reply.code(204).send();
+  });
 
   app.delete('/api/admin/sites/:name', async (req, reply) => {
     const gone = db.prepare('DELETE FROM sites WHERE name = ? RETURNING vmid').get(req.params.name);

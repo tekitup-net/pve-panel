@@ -67,6 +67,11 @@ const ACTION_LABELS = {
   site_added: 'Gave a server a website name',
   site_removed: 'Removed a website name',
   port_added: 'Took a public port for a server',
+  ticket_opened: 'Opened a support request',
+  ticket_closed: 'Closed a support request',
+  admin_ticket_answered: 'Answered a support request',
+  admin_ticket_closed: 'Closed a support request',
+  admin_ticket_reopened: 'Opened a support request again',
   port_removed: 'Gave a public port back',
   admin_site_removed: 'Removed a website name',
   admin_port_removed: 'Removed a public port',
@@ -136,6 +141,7 @@ export function createAdmin({ root, api, toast, fail, confirmAction, promptText,
   const st = {
     tab: 'servers', users: [], vms: [], audit: [], filter: '', newUser: null, students: [], memberFilter: '',
     gateway: { sites: [], ports: [] }, gatewayFilter: '',
+    tickets: [], ticketId: null, ticket: null,
     templates: [], storages: {}, vpn: null,
   };
   const gb = (mb) => `${+(mb / 1024).toFixed(1)} GB`;
@@ -149,7 +155,12 @@ export function createAdmin({ root, api, toast, fail, confirmAction, promptText,
     const tab = root.querySelector('[data-admin-tab="users"]');
     tab?.querySelector('.tab-count')?.remove();
     if (tab && notListed()) tab.insertAdjacentHTML('beforeend', ` <span class="tab-count" title="Not in the list of students">${notListed()}</span>`);
+    const tickets = root.querySelector('[data-admin-tab="tickets"]');
+    tickets?.querySelector('.tab-count')?.remove();
+    if (tickets && waiting()) tickets.insertAdjacentHTML('beforeend', ` <span class="tab-count" title="Waiting for an answer">${waiting()}</span>`);
   }
+  /** TekitUp: the support requests whose last message is not ours. */
+  const waiting = () => st.tickets.filter((t) => t.state === 'open' && !t.answered).length;
 
   async function load({ quiet = false } = {}) {
     const body = root.querySelector('#admin-body');
@@ -164,6 +175,8 @@ export function createAdmin({ root, api, toast, fail, confirmAction, promptText,
         st.students = await api('/api/admin/students');
       } else if (st.tab === 'gateway') {
         st.gateway = await api('/api/admin/gateway');
+      } else if (st.tab === 'tickets') {
+        st.ticket = st.ticketId ? await api(`/api/admin/tickets/${st.ticketId}`) : null;
       } else if (st.tab === 'settings') {
         [st.email, st.expiry, st.appearance, st.winupdates, st.backups, st.notice] = await Promise.all([
           api('/api/admin/settings/email'), api('/api/admin/settings/expiry'), api('/api/admin/settings/appearance'),
@@ -191,6 +204,7 @@ export function createAdmin({ root, api, toast, fail, confirmAction, promptText,
       } else {
         st.audit = await api('/api/admin/audit?limit=200');
       }
+      st.tickets = await api('/api/admin/tickets').catch(() => st.tickets); // on every tab: the number that waits
       updateListBadge();
       renderTab();
     } catch (err) {
@@ -203,9 +217,10 @@ export function createAdmin({ root, api, toast, fail, confirmAction, promptText,
   function render() {
     // TekitUp: no Templates, VPN and Setup check. provision-fr-mlh1 makes the servers, and there is no VPN.
     const tabs = [['servers', 'Servers', 'server'], ['users', 'Customers', 'users'], ['members', 'Members', 'check'],
-      ['gateway', 'Gateway', 'network'],
+      ['gateway', 'Gateway', 'network'], ['tickets', 'Tickets', 'mail'],
       ['activity', 'Activity', 'pulse'], ['account', 'Your account', 'user'], ['settings', 'Settings', 'gear'], ['about', 'About', 'info']];
-    const count = (id) => (id === 'users' && notListed() ? ` <span class="tab-count" title="Not in the list of students">${notListed()}</span>` : '');
+    const count = (id) => (id === 'users' && notListed() ? ` <span class="tab-count" title="Not in the list of students">${notListed()}</span>`
+      : id === 'tickets' && waiting() ? ` <span class="tab-count" title="Waiting for an answer">${waiting()}</span>` : '');
     root.innerHTML = `
       <div class="admin-inner">
         <h1>Administration</h1>
@@ -222,6 +237,7 @@ export function createAdmin({ root, api, toast, fail, confirmAction, promptText,
     if (st.tab === 'users') renderUsers();
     if (st.tab === 'members') renderMembers();
     if (st.tab === 'gateway') renderGateway();
+    if (st.tab === 'tickets') renderTickets();
     if (st.tab === 'templates') renderTemplates();
     if (st.tab === 'vpn') renderVpn();
     if (st.tab === 'activity') renderActivity();
@@ -320,6 +336,68 @@ export function createAdmin({ root, api, toast, fail, confirmAction, promptText,
         <td class="actions"><button class="btn danger" data-remove-address="${esc(r.path)}" data-address="${esc(r.address)}">Remove</button></td>
       </tr>`).join('')
       : `<tr><td colspan="4" class="muted">${all.length ? 'No address matches.' : 'Nothing yet.'}</td></tr>`;
+  }
+
+  // ---- tickets (TekitUp) -------------------------------------------------
+  // The support requests of the panel (routes/tickets.js): those that wait for us first.
+  const ticketTag = (t) => (t.state === 'closed' ? '<span class="tag">Closed</span>'
+    : t.answered ? '<span class="tag">Answered</span>' : '<span class="tag warn">Waiting for us</span>');
+  function renderTickets() {
+    const body = root.querySelector('#admin-body');
+    if (!st.ticket) {
+      body.innerHTML = `
+        <div class="section-head"><p class="muted" style="margin:0">${waiting()} waiting for an answer, ${st.tickets.filter((t) => t.state === 'open').length} open</p></div>
+        <div class="table-wrap">
+          <table class="table">
+            <thead><tr><th>Request</th><th>Customer</th><th>Server</th><th>State</th><th>Last message</th></tr></thead>
+            <tbody>
+              ${st.tickets.length ? st.tickets.map((t) => `
+                <tr>
+                  <td><button class="link-btn ticket-link" data-ticket-open="${t.id}">#${t.id} ${esc(t.subject)}</button></td>
+                  <td>${esc(t.email)}</td>
+                  <td>${t.vmid ?? '–'}</td>
+                  <td>${ticketTag(t)}</td>
+                  <td>${utc(t.updatedAt).toLocaleString()}</td>
+                </tr>`).join('') : '<tr><td colspan="5" class="muted">Nothing yet.</td></tr>'}
+            </tbody>
+          </table>
+        </div>`;
+      return;
+    }
+    const { ticket: t, messages } = st.ticket;
+    body.innerHTML = `
+      <div class="section-head">
+        <button class="link-btn" data-ticket-back>${icon('back', { size: 16 })}<span>Tickets</span></button>
+        <button class="btn" data-ticket-state="${t.state === 'closed' ? 'open' : 'closed'}">${t.state === 'closed' ? 'Open again' : 'Close'}</button>
+      </div>
+      <h2 class="h2">#${t.id} ${esc(t.subject)}</h2>
+      <p class="muted ticket-line">${ticketTag(t)}<span>${esc(t.email)}${t.vmid ? `, server ${t.vmid}` : ''}</span></p>
+      <ol class="thread">
+        ${messages.map((m) => `
+          <li class="msg${m.staff ? ' staff' : ''}">
+            <p class="msg-head"><strong>${esc(m.author ?? (m.staff ? 'Support' : 'Deleted account'))}</strong><span class="muted">${utc(m.createdAt).toLocaleString()}</span></p>
+            <p class="msg-body">${esc(m.body)}</p>
+          </li>`).join('')}
+      </ol>
+      <form id="ticket-answer" class="runner-form" novalidate autocomplete="off">
+        <label>Answer
+          <textarea name="body" class="msg-field" required maxlength="5000" rows="5"></textarea>
+        </label>
+        <div class="row">
+          <button class="btn primary" value="">Send</button>
+          <button class="btn" value="close">Send and close</button>
+        </div>
+      </form>`;
+  }
+  async function answerTicket(form, close) {
+    const body = form.body.value.trim();
+    if (!body) return;
+    try {
+      await api(`/api/admin/tickets/${st.ticketId}/messages`, { method: 'POST', body: { body, close } });
+      toast(close ? 'Answer sent, request closed' : 'Answer sent');
+      if (close) st.ticketId = null;
+      await load({ quiet: true });
+    } catch (err) { fail(err); }
   }
 
   // ---- servers ----------------------------------------------------------
@@ -1589,6 +1667,7 @@ export function createAdmin({ root, api, toast, fail, confirmAction, promptText,
     if (t.dataset.adminTab) {
       st.tab = t.dataset.adminTab;
       st.newUser = null;
+      st.ticketId = null;
       render();
       load();
       return;
@@ -1625,6 +1704,19 @@ export function createAdmin({ root, api, toast, fail, confirmAction, promptText,
     if (t.hasAttribute('data-dismiss-note')) {
       st.newUser = null;
       renderUsers();
+      return;
+    }
+
+    if (t.dataset.ticketOpen || t.hasAttribute('data-ticket-back')) {
+      st.ticketId = Number(t.dataset.ticketOpen) || null;
+      load({ quiet: true });
+      return;
+    }
+    if (t.dataset.ticketState) {
+      try {
+        await api(`/api/admin/tickets/${st.ticketId}/state`, { method: 'POST', body: { state: t.dataset.ticketState } });
+        await load({ quiet: true });
+      } catch (err) { fail(err); }
       return;
     }
 
@@ -1910,6 +2002,10 @@ export function createAdmin({ root, api, toast, fail, confirmAction, promptText,
     if (e.target.id === 'members-form') {
       e.preventDefault();
       addMembers(e.target);
+    }
+    if (e.target.id === 'ticket-answer') {
+      e.preventDefault();
+      answerTicket(e.target, e.submitter?.value === 'close');
     }
     if (e.target.id !== 'user-form') return;
     e.preventDefault();
