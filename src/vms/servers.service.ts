@@ -1,10 +1,11 @@
 // The servers of a person: the list, one in detail, its power, its graphs, and the account they belong to.
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { db, audit, one } from '../db.js';
+import { db, audit, all, one } from '../db.js';
 import { config } from '../config.js';
 import { pve, guestPath, invalidateGuestCache, bootDiskKey, diskSizeGb } from '../pve.js';
 import { versionInfo } from '../version.js';
 import { currentNotice } from '../appearance.js';
+import { emailConfigured, readyMessage, sendMail } from '../mail.js';
 import type { Account, SignedIn } from '../common/types.js';
 import {
   fixedIps, guests, hasSuspended, isCustom, isSuspended, ownedGuest, usableGuest, usableRows,
@@ -16,7 +17,7 @@ import { SYSTEMS, systemName } from './requests.service.js';
 import { linkRequests, linksOf, membersOf } from './sharing.service.js';
 import type { Account as AccountInfo, Quota, Server } from './vms.types.js';
 
-const endSetup = db.prepare('UPDATE vms SET setup = NULL WHERE vmid = ?');
+const endSetup = db.prepare('UPDATE vms SET setup = NULL WHERE vmid = ? AND setup IS NOT NULL');
 const SETUP_SECONDS = 900; // then the server is shown as it is: its console is the only way to see what is wrong
 const insertTask = db.prepare(
   'INSERT INTO tasks (upid, user_id, vmid, node, action) VALUES (?, ?, ?, ?, ?)'
@@ -146,6 +147,28 @@ async function containerIps(path: string) {
   }
 }
 
+/**
+ * TekitUp: ends the setup of the servers whose system has finished, and tells each owner by email.
+ * Asked by the page of the owner and by the clock below: whichever writes first sends the email, once.
+ */
+async function finishSetups(rows: ServerRow[], listed: Map<number, ListedGuest>) {
+  await Promise.all(rows.filter((r) => r.setup && !r.reinstall).map(async (r) => {
+    const guest = listed.get(r.vmid);
+    if (Date.now() / 1000 - r.setup! < SETUP_SECONDS && !(guest && await setupDone(guest))) return;
+    r.setup = null;
+    if (!endSetup.run(r.vmid).changes || !emailConfigured()) return;
+    const told = one<{ email: string; name: string }>("SELECT u.email, COALESCE(v.label, 'Server ' || v.vmid) AS name FROM vms v JOIN users u ON u.id = v.user_id WHERE v.vmid = ?", r.vmid);
+    // Not awaited: the server is ready whatever the mail server says.
+    if (told) sendMail({ to: told.email, ...readyMessage({ vmid: r.vmid, name: told.name }) }).catch(() => {});
+  }));
+}
+
+// Nobody may be looking at the page when the system is done: the clock asks too. Most of the time no server is waiting.
+setInterval(async () => {
+  const rows = all<ServerRow>('SELECT * FROM vms WHERE setup IS NOT NULL AND reinstall IS NULL');
+  if (rows.length) await guests().then((listed) => finishSetups(rows, listed)).catch(() => {});
+}, Number(process.env.SETUP_CHECK_MS) || 30_000).unref();
+
 @Injectable()
 export class ServersService {
   /** All servers of the signed-in person. */
@@ -159,12 +182,7 @@ export class ServersService {
       r.ostype = r.type === 'lxc' ? cfg.ostype ?? 'l26' : systemType(cfg);
       saveOstype.run(r.ostype, r.vmid);
     }));
-    await Promise.all(rows.filter((r) => r.setup && !r.reinstall).map(async (r) => {
-      const guest = listed.get(r.vmid);
-      if (Date.now() / 1000 - r.setup! < SETUP_SECONDS && !(guest && await setupDone(guest))) return;
-      endSetup.run(r.vmid);
-      r.setup = null;
-    }));
+    await finishSetups(rows, listed);
     return Promise.all(rows.map(async (row) => {
       const guest = listed.get(row.vmid);
       if (!guest || !(Date.now() - (acted.get(row.vmid) ?? 0) < ACTED_MS)) return summarize(row, guest);

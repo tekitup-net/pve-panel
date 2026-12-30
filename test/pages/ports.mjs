@@ -31,16 +31,20 @@ try {
   await shot(h, 'ports-empty');
   await h.fill('#port-form [name=target]', '70000'); await h.click('#port-form button'); await h.waitForSelector('#port-error:not(:empty)');
   ok('impossible port: refused with a sentence', /1 to 65535/.test(await h.textContent('#port-error')));
-  for (const [i, t] of [[1, 22], [2, 25565], [3, 5432]]) {
-    await h.fill('#port-form [name=target]', String(t)); await h.click('#port-form button');
+  ok('the form: TCP first, UDP, or both', (await h.locator('#port-form [name=proto] option').allTextContents()).join() === 'TCP,UDP,TCP + UDP' && await h.inputValue('#port-form [name=proto]') === 'tcp');
+  for (const [i, t, proto] of [[1, 22, 'tcp'], [2, 25565, 'both'], [3, 5432, 'udp']]) {
+    await h.fill('#port-form [name=target]', String(t)); await h.selectOption('#port-form [name=proto]', proto); await h.click('#port-form button');
     await h.waitForFunction((n) => document.querySelectorAll('#detail tbody tr').length === n, i);
   }
   const first = await h.textContent('#detail tbody tr code');
   ok('address shown', /^191\.96\.88\.70:20\d\d\d$/.test(first), first);
+  const shown = (await h.locator('#detail tbody tr').evaluateAll((rows) => rows.map((r) => `${r.cells[1].textContent} ${r.cells[3].textContent}`))).sort().join();
+  ok('each port with its protocol', shown === 'TCP + UDP 25565,TCP 22,UDP 5432', shown);
   ok('count in the menu, and no list under the services', await h.textContent('#nav-ports .count') === '3' && await h.locator('.sidebar .unit, #list-label').count() === 0);
   await h.waitForSelector(':text("You have 3 of 3 ports")'); ok('three ports: no form any more', await h.locator('#port-form').count() === 0); await shot(h, 'ports-list');
   const map = await (await fetch(st.customerUrl + '/api/gateway/ports', { headers: { 'x-forwarded-for': '2a0c:b641:891:205::2' } })).text();
-  ok('the gateway reads the list', map.trim().split('\n').length === 3 && /^20\d\d\d 2a0c:b641:891:1::5 (22|25565|5432)$/m.test(map), JSON.stringify(map));
+  ok('the gateway reads the list, with the protocol when it is not TCP', map.trim().split('\n').length === 3 && /^20\d\d\d 2a0c:b641:891:1::5 22$/m.test(map)
+    && /^20\d\d\d 2a0c:b641:891:1::5 25565 both$/m.test(map) && /^20\d\d\d 2a0c:b641:891:1::5 5432 udp$/m.test(map), JSON.stringify(map));
   await h.setViewportSize({ width: 390, height: 850 }); ok('phone: nothing overflows', await h.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); await shot(h, 'ports-phone');
   await h.setViewportSize({ width: 1300, height: 900 });
   await h.locator('#detail tbody tr [data-remove-port]').first().click(); await h.waitForSelector('#confirm[open]'); await h.click('#confirm-ok');

@@ -23,7 +23,7 @@ export class PortsController {
       type: 'object',
       required: ['vmid', 'target'],
       additionalProperties: false,
-      properties: { vmid: { type: 'integer', minimum: 100 }, target: { type: 'integer' } },
+      properties: { vmid: { type: 'integer', minimum: 100 }, target: { type: 'integer' }, proto: { enum: ['tcp', 'udp', 'both'] } },
     },
   })
   add(@Req() req: SignedIn, @Body() ask: NewPort): Promise<PortAdded> {

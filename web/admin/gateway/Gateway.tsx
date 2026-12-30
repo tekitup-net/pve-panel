@@ -23,7 +23,7 @@ export function Gateway({ filter, keepFilter }: GatewayProps) {
   const g = gateway.data;
   const all = [
     ...g.sites.map((s) => ({ address: `${s.name}.${g.domain}`, vmid: s.vmid, to: `Server ${s.vmid}`, email: s.email, path: `sites/${s.name}` })),
-    ...g.ports.map((p) => ({ address: `${g.host}:${p.port}`, vmid: p.vmid, to: `Server ${p.vmid}, port ${p.target}`, email: p.email, path: `ports/${p.port}` })),
+    ...g.ports.map((p) => ({ address: `${g.host}:${p.port}`, vmid: p.vmid, to: `Server ${p.vmid}, port ${p.target}${p.proto === 'tcp' ? '' : p.proto === 'udp' ? ' (UDP)' : ' (TCP + UDP)'}`, email: p.email, path: `ports/${p.port}` })),
   ];
   const rows = all.filter((r) => `${r.address} ${r.to} ${r.email}`.toLowerCase().includes(filter.trim().toLowerCase()));
 

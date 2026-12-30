@@ -231,6 +231,7 @@ db.exec(`CREATE TABLE IF NOT EXISTS ports (
   address TEXT NOT NULL,
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 )`);
+addColumn('ports', 'proto', "TEXT NOT NULL DEFAULT 'tcp'"); // tcp, udp, or both on the same port
 // TekitUp: support requests, see tickets/. vmid: the server it is about, a plain number so that the request
 // outlives the server. staff: 1 for an answer of ours, whose author the person is not told.
 db.exec(`CREATE TABLE IF NOT EXISTS tickets (

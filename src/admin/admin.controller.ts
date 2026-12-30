@@ -17,7 +17,7 @@ export class AdminController {
       domain: config.sites.domain,
       host: config.ports.host,
       sites: all('SELECT s.name, s.vmid, u.email FROM sites s JOIN users u ON u.id = s.user_id ORDER BY s.name'),
-      ports: all('SELECT p.port, p.target, p.vmid, u.email FROM ports p JOIN users u ON u.id = p.user_id ORDER BY p.port'),
+      ports: all('SELECT p.port, p.proto, p.target, p.vmid, u.email FROM ports p JOIN users u ON u.id = p.user_id ORDER BY p.port'),
     };
   }
 

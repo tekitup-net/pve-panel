@@ -198,6 +198,19 @@ export function testMessage(to: string): Message {
   };
 }
 
+// ---- A server that is ready (TekitUp) -----------------------------------------------------
+// A new server or a new system takes minutes: the owner need not wait in front of the page.
+export function readyMessage({ vmid, name }: { vmid: number; name: string }): Message {
+  const panel = emailSettings().panelUrl;
+  const title = `${name} is ready`;
+  const body = 'Your server is installed. You can connect to it now.';
+  return {
+    subject: `[${config.brand.name}] ${title}`,
+    text: `${title}\n\n${body}${panel ? `\n${panel}/#${vmid}` : ''}`,
+    html: layout({ title, paragraphs: [body], button: panel ? { href: `${panel}/#${vmid}`, label: 'Open the server' } : null }),
+  };
+}
+
 // ---- Support requests (TekitUp) -----------------------------------------------------------
 // staff: our answer, for the person. Otherwise a request or a reply of the person, for us.
 export function ticketMessage({ id, subject, body, staff, from, vmid }: {

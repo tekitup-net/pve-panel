@@ -19,7 +19,7 @@ export interface GatewayList {
   domain: string;
   host: string;
   sites: { name: string; vmid: number; email: string }[];
-  ports: { port: number; target: number; vmid: number; email: string }[];
+  ports: { port: number; proto: 'tcp' | 'udp' | 'both'; target: number; vmid: number; email: string }[];
 }
 
 /** One line of the activity log. */

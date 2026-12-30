@@ -1,8 +1,12 @@
 // What the API says about ports. The interface (web/) reads these types too, so both sides agree.
 
+/** Both: the same port of the gateway over TCP and over UDP, as some game servers need. */
+export type Proto = 'tcp' | 'udp' | 'both';
+
 export interface Port {
   /** The port of the gateway. */
   port: number;
+  proto: Proto;
   vmid: number;
   /** The port of the server that it leads to. */
   target: number;
@@ -22,6 +26,8 @@ export interface PortList {
 export interface NewPort {
   vmid: number;
   target: number;
+  /** TCP when it is not said. */
+  proto?: Proto;
 }
 
 export interface PortAdded {

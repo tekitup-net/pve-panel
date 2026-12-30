@@ -29,22 +29,22 @@ after(async () => { db?.close(); await stack?.stop(); });
 
 test('a person gets ports for their own server, within their count, and the gateway alone reads them', async () => {
   assert.deepEqual((await lena.get('/api/ports')).json, { host: '203.0.113.70', max: 2, ports: [] });
-  for (const [body, status] of [[{ vmid: 101, target: 0 }, 400], [{ vmid: 101, target: 65536 }, 400], [{ vmid: 102, target: 22 }, 404], [{ vmid: 101 }, 400]]) {
+  for (const [body, status] of [[{ vmid: 101, target: 0 }, 400], [{ vmid: 101, target: 65536 }, 400], [{ vmid: 102, target: 22 }, 404], [{ vmid: 101 }, 400], [{ vmid: 101, target: 22, proto: 'sctp' }, 400]]) {
     assert.equal((await lena.post('/api/ports', body)).status, status, JSON.stringify(body));
   }
   const ssh = await lena.post('/api/ports', { vmid: 101, target: 22 });
   assert.equal(ssh.status, 201);
   assert.ok(ssh.json.port >= 20000 && ssh.json.port <= 20002 && ssh.json.host === '203.0.113.70', JSON.stringify(ssh.json));
-  const game = await lena.post('/api/ports', { vmid: 101, target: 25565 });
+  const game = await lena.post('/api/ports', { vmid: 101, target: 25565, proto: 'both' });
   assert.equal(game.status, 201);
   assert.notEqual(game.json.port, ssh.json.port);
   assert.match((await lena.post('/api/ports', { vmid: 101, target: 80 })).json.error, /You have 2 ports/);
-  assert.deepEqual((await lena.get('/api/ports')).json.ports.map((p) => p.target).sort(), [22, 25565]);
+  assert.deepEqual((await lena.get('/api/ports')).json.ports.map((p) => `${p.target} ${p.proto}`).sort(), ['22 tcp', '25565 both'], 'TCP when it is not said');
   assert.deepEqual((await tom.get('/api/ports')).json.ports, []);
   assert.equal((await tom.del(`/api/ports/${ssh.json.port}`)).status, 404, 'not the port of somebody else');
 
   // The last free port goes to Tom, and then there is none.
-  const last = await tom.post('/api/ports', { vmid: 102, target: 22 });
+  const last = await tom.post('/api/ports', { vmid: 102, target: 22, proto: 'udp' });
   assert.equal(last.status, 201);
   assert.equal(new Set([ssh.json.port, game.json.port, last.json.port]).size, 3);
   assert.equal((await tom.post('/api/ports', { vmid: 102, target: 23 })).status, 503);
@@ -52,7 +52,8 @@ test('a person gets ports for their own server, within their count, and the gate
   assert.equal((await from('203.0.113.7')).status, 404);
   assert.equal((await tom.get('/api/gateway/ports')).status, 404, 'a session is not the gateway');
   const lines = (await (await from(GATEWAY)).text()).trim().split('\n').sort();
-  assert.deepEqual(lines, [`${ssh.json.port} 2a0c:b641:891:1::11 22`, `${game.json.port} 2a0c:b641:891:1::11 25565`, `${last.json.port} 2a0c:b641:891:1::12 22`].sort());
+  // TCP keeps three words: a gateway from before UDP still follows it.
+  assert.deepEqual(lines, [`${ssh.json.port} 2a0c:b641:891:1::11 22`, `${game.json.port} 2a0c:b641:891:1::11 25565 both`, `${last.json.port} 2a0c:b641:891:1::12 22 udp`].sort());
 
   db.exec('UPDATE vms SET suspended = 1 WHERE vmid = 102');
   assert.doesNotMatch(await (await from(GATEWAY)).text(), /::12 /);
@@ -60,12 +61,12 @@ test('a person gets ports for their own server, within their count, and the gate
   assert.equal((await lena.del(`/api/ports/${game.json.port}`)).status, 204);
   // provision-fr-mlh1 deleted the server: its ports go with it.
   db.exec('PRAGMA foreign_keys = ON; DELETE FROM vms WHERE vmid = 101');
-  assert.equal(await (await from(GATEWAY)).text(), `${last.json.port} 2a0c:b641:891:1::12 22\n`);
+  assert.equal(await (await from(GATEWAY)).text(), `${last.json.port} 2a0c:b641:891:1::12 22 udp\n`);
 
   // An abuse report gives a port of the gateway: an admin sees whose it is and takes it away. A customer does neither.
   const admin = await stack.adminSession();
   assert.deepEqual((await admin.get('/api/admin/gateway')).json,
-    { domain: '', host: '203.0.113.70', sites: [], ports: [{ port: last.json.port, target: 22, vmid: 102, email: 'tom@example.com' }] });
+    { domain: '', host: '203.0.113.70', sites: [], ports: [{ port: last.json.port, proto: 'udp', target: 22, vmid: 102, email: 'tom@example.com' }] });
   assert.equal((await tom.del(`/api/admin/ports/${last.json.port}`)).status, 404);
   assert.equal((await admin.del(`/api/admin/ports/${last.json.port}`)).status, 204);
   assert.equal((await admin.del(`/api/admin/ports/${last.json.port}`)).status, 404);
