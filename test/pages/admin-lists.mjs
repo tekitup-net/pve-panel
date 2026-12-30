@@ -1,7 +1,6 @@
 // The pages of the administration that are lists (Members, Gateway, Tickets, Activity) and About, in a real browser, with screenshots. Each line of the output is one check.
 // PW_CHROMIUM_PATH=/path/to/chromium node test/pages/admin-lists.mjs [DIRECTORY_OF_THE_SCREENSHOTS]
 import { mkdtempSync, readFileSync } from 'node:fs';
-import http from 'node:http';
 import { tmpdir } from 'node:os';
 import { DatabaseSync } from 'node:sqlite';
 import { chromium } from '@playwright/test';
@@ -9,16 +8,7 @@ import { startStack, ADMIN, sleep } from '../support/stack.mjs';
 const out = process.argv[2] ?? mkdtempSync(`${tmpdir()}/pages-`);
 const ok = (n, v, x = '') => { console.log(v ? 'OK   ' : 'FAIL ', n, x); if (!v) process.exitCode = 1; };
 const version = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')).version;
-// In place of GitHub: which release is the latest. The checks change the answer, and count how often it was asked.
-const releases = { status: 200, tag: 'v99.1.0', delay: 0, asked: 0 };
-const github = http.createServer(async (req, res) => {
-  releases.asked += 1; await sleep(releases.delay);
-  res.writeHead(releases.status, { 'content-type': 'application/json' });
-  res.end(JSON.stringify({ tag_name: releases.tag, html_url: `https://example.com/releases/${releases.tag}`, published_at: '2026-12-01T10:00:00Z' }));
-});
-await new Promise((r) => github.listen(0, '127.0.0.1', r));
-const st = await startStack({ env: { PANEL_NAME: 'TekitUp', SITES_DOMAIN: 'app.tekitup.fr', SITES_GATEWAY: '2a0c:b641:891:205::2', PORTS_HOST: '191.96.88.70',
-  UPDATE_CHECK: 'true', UPDATE_CHECK_URL: `http://127.0.0.1:${github.address().port}/latest` } });
+const st = await startStack({ env: { PANEL_NAME: 'TekitUp', SITES_DOMAIN: 'app.tekitup.fr', SITES_GATEWAY: '2a0c:b641:891:205::2', PORTS_HOST: '191.96.88.70' } });
 const c = await st.customerWith('lena@epitech.example');
 const db = new DatabaseSync(st.dir + '/panel.db');
 const b = await chromium.launch({ executablePath: process.env.PW_CHROMIUM_PATH, args: ['--no-sandbox'] });
@@ -208,28 +198,15 @@ try {
   ok('activity: Refresh shows it, first', (await text('#audit-rows tr >> nth=0')).includes('later@epitech.example') && await text('#audit-summary') === `The last ${rows + 1} events, newest first.`);
 
   // ---- About
-  ok('about: the menu says that a release is newer', await ad.textContent('#nav-about') === `Version ${version}-dev` && await ad.getAttribute('#nav-about', 'title') === 'Version 99.1.0 is available'
-    && await ad.locator('#nav-about.has-update').count() === 1);
-  const before = releases.asked;
+  ok('about: the menu has the version', await ad.textContent('#nav-about') === `Version ${version}-dev` && await ad.getAttribute('#nav-about', 'title') === 'About this version');
   await tab('about'); await ad.waitForSelector('.about-version');
-  ok('about: the version, and that it is not a release', await ad.textContent('.about-version') === `v${version}-dev` && await text('.about-head .pill.pill-busy') === 'Development build');
-  ok('about: a newer release, with its day and a link', await text('.about .notice.warn.about-notice') === `Version 99.1.0 is available, released ${await ad.evaluate(() => new Date('2026-12-01T10:00:00Z').toLocaleDateString())}. See what's new.`
-    && await ad.getAttribute('.about-notice a', 'href') === 'https://example.com/releases/v99.1.0' && await ad.getAttribute('.about-notice a', 'target') === '_blank' && await ad.getAttribute('.about-notice a', 'rel') === 'noopener noreferrer');
-  const specs = await text('.about dl.specs.cols-3');
-  ok('about: what runs', new RegExp(`^Version ${version}-dev Commit – Built – Running since \\S.* \\(\\d+ min\\) Node\\.js ${process.version.replace(/\./g, '\\.')} Source github\\.com/sebastianflint/pve-panel$`).test(specs), specs);
-  ok('about: when it was checked, without asking GitHub again', /^Check for updates now Last checked \S/.test(await text('.about > .row')) && releases.asked === before);
+  ok('about: the version', await ad.textContent('#admin-body h1') === 'About' && await ad.textContent('.about-version') === `v${version}-dev`);
+  const specs = await text('.about dl.specs.cols-2');
+  ok('about: what runs', new RegExp(`^Commit – Running since \\S.* \\(\\d+ min\\) Node\\.js ${process.version.replace(/\./g, '\\.')} Source github\\.com/tekitup-net/pve-panel$`).test(specs), specs);
+  ok('about: the source opens in another tab', await ad.getAttribute('.about dl a', 'href') === 'https://github.com/tekitup-net/pve-panel' && await ad.getAttribute('.about dl a', 'target') === '_blank'
+    && await ad.getAttribute('.about dl a', 'rel') === 'noopener noreferrer');
+  ok('about: nothing on releases of another project, nor on another kind of install', !/update|release|docker|portainer|compose/i.test(await text('.about')) && await ad.locator('.about button').count() === 0);
   await shot('about');
-  Object.assign(releases, { tag: 'v0.0.1', delay: 700 }); await ad.click('[data-check-updates]'); await ad.waitForTimeout(150);
-  ok('about: the button waits while GitHub is asked', await ad.locator('[data-check-updates]').isDisabled() && await ad.textContent('[data-check-updates]') === 'Checking…');
-  await ad.waitForSelector('.about-notice.ok');
-  ok('about: Check now asks GitHub: nothing newer', releases.asked === before + 1 && await text('.about-notice') === "You're running the latest release." && await ad.locator('.about-notice.warn').count() === 0
-    && await ad.textContent('[data-check-updates]') === 'Check for updates now' && await ad.locator('[data-check-updates]').isEnabled());
-  ok('about: the menu follows', await ad.locator('#nav-about.has-update').count() === 0 && await ad.getAttribute('#nav-about', 'title') === 'About this version');
-  Object.assign(releases, { status: 500, delay: 0 }); await ad.click('[data-check-updates]'); await ad.waitForSelector('.about-notice:has-text("Couldn\'t check")');
-  ok('about: GitHub fails: said, with the reason', await text('.about-notice') === "Couldn't check for updates. GitHub answered 500" && await ad.locator('.about-notice.warn, .about-notice.ok').count() === 0);
-  releases.status = 404; await ad.click('[data-check-updates]'); await ad.waitForSelector('.about-notice:has-text("no releases")');
-  ok('about: no release yet', await text('.about-notice') === 'no releases published yet (or the repository is private)');
-  ok('about: nothing on how to update another kind of install', !/docker|portainer|compose/i.test(await text('.about')));
   await tab('members'); await ad.waitForSelector('#member-rows tr'); await ad.click('#nav-about'); await ad.waitForSelector('.about-version');
   ok('about: the version of the menu opens the page', await ad.getAttribute('#nav-about', 'aria-current') === 'true' && hash() === '#about' && await ad.textContent('#admin-body h1') === 'About');
 
@@ -238,4 +215,4 @@ try {
   await ad.evaluate(() => { window.dispatchEvent(new Event('visibilitychange')); window.dispatchEvent(new Event('focus')); }); await ad.waitForTimeout(600);
   ok('a page that was left asks nothing more', !asked.some((r) => /\/api\/admin\/(students|gateway|audit|about|tickets)/.test(r)), asked.join());
   ok('no error', !errs.length, errs.join());
-} catch (e) { console.log('FAIL ', e.message.slice(0, 700)); process.exitCode = 1; } finally { await b.close(); db.close(); await st.stop(); github.close(); }
+} catch (e) { console.log('FAIL ', e.message.slice(0, 700)); process.exitCode = 1; } finally { await b.close(); db.close(); await st.stop(); }

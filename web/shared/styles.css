@@ -1,5 +1,5 @@
 /* =========================================================================
-   Design tokens — "paper" design (v1.17), after getdesign.md's Basecamp
+   Design tokens — "paper" design, after getdesign.md's Basecamp
    analysis (DESIGN.md at the repository root): white sheets on a faintly
    tinted paper canvas, one ink, one action colour per scheme, a yellow
    marker, and depth from a hairline ring plus a soft shadow ramp.
@@ -440,7 +440,6 @@ img.brand-logo { width: auto; max-width: 180px; object-fit: contain; }
 .specs dd { margin: 3px 0 0; font-weight: 600; overflow-wrap: anywhere; }
 .specs .wide { grid-column: 1 / -1; }
 .specs dd .muted { font-weight: 400; }
-.specs.cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .specs.cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 
 .charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(max(400px, 34%), 100%), 1fr)); gap: 14px; }
@@ -606,7 +605,6 @@ dialog#add-user, dialog#add-members { width: min(520px, calc(100vw - 32px)); }
 .account-btn[aria-current="true"] { background: var(--surface); color: var(--ink); box-shadow: var(--shadow-1); }
 button.panel-version { text-align: left; justify-content: flex-start; }
 button.panel-version[aria-current="true"] { color: var(--ink); opacity: 1; }
-.panel-version.has-update::after { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--warn); }
 .about .plan-line .about-version { font: 600 15px var(--mono); letter-spacing: 0; color: var(--ink); }
 .about .specs > div { padding-left: 18px; min-height: 0; }
 @media (max-width: 700px) {
@@ -740,15 +738,12 @@ dialog#twofa-admin { max-width: min(540px, calc(100vw - 32px)); }
 .setting h2 { font-size: 16px; font-weight: 600; margin: 0 0 2px; }
 .setting p { margin: 0; font-size: 14px; }
 .about { max-width: 880px; display: grid; gap: 16px; }
-.about-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .about-version { font: 700 30px var(--mono); letter-spacing: -0.02em; }
-.about-notice { margin: 0; }
-.about-notice.ok { border-color: color-mix(in srgb, var(--run) 40%, var(--line)); }
 .about .specs { margin: 0; }
 .about a { color: var(--signal); }
 
 /* =========================================================================
-   Paper layer (v1.17): sheets on paper, rings instead of borders, one action
+   Paper layer: sheets on paper, rings instead of borders, one action
    colour, underlined links, weight instead of size for emphasis.
    Everything is derived from the tokens above, so all schemes (light and
    dark) follow. Kept before "Small screens" so mobile rules win.
@@ -1016,10 +1011,10 @@ dialog::backdrop { background: color-mix(in srgb, #0b151b 42%, transparent); bac
   .login-art { display: none; }
   .login-brand.small { display: flex; }
   .snap-form, .grid-2, .grid-3 { grid-template-columns: 1fr; }
-  .specs.cols-3, .specs.cols-2 { grid-template-columns: 1fr; }
+  .specs.cols-2 { grid-template-columns: 1fr; }
   .specs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   /* an odd fact before the full-width one takes the whole row (no empty cell) */
-  .specs:not(.cols-3) > div:nth-child(odd):nth-last-child(2):has(+ .wide) { grid-column: 1 / -1; }
+  .specs > div:nth-child(odd):nth-last-child(2):has(+ .wide) { grid-column: 1 / -1; }
   .specs > div:nth-child(odd):last-child { grid-column: 1 / -1; }
   .shell { background: var(--bg); }
 }

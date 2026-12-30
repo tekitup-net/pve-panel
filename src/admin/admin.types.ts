@@ -35,35 +35,15 @@ export interface AuditLine {
   email: string | null;
 }
 
-export interface Release {
-  version: string;
-  url: string;
-  publishedAt: string;
-  name: string;
-}
-
-/** Is there a newer release? checked false: it could not be asked, and reason says why. */
-export interface UpdateStatus {
-  checked: boolean;
-  reason?: string;
-  latest?: Release | null;
-  updateAvailable?: boolean;
-  checkedAt?: string;
-}
-
 /** Which version runs. */
 export interface AboutInfo {
   version: string;
-  isRelease: boolean;
   commit: string | null;
-  buildDate: string | null;
   repoUrl: string | null;
   commitUrl: string | null;
-  releaseUrl: string | null;
   node: string;
   startedAt: string;
   uptimeSeconds: number;
-  update: UpdateStatus;
 }
 
 /** A machine of the cluster, with who has it. */

@@ -1,4 +1,4 @@
-# GitHub proposes updates as pull requests; the image workflow builds them.
+# GitHub proposes updates as pull requests; the tests run on them.
 version: 2
 updates:
   - package-ecosystem: npm
@@ -6,14 +6,6 @@ updates:
     schedule: { interval: weekly }
     groups:
       dependencies: { patterns: ["*"] }
-  - package-ecosystem: npm
-    directory: /website
-    schedule: { interval: monthly }
-    groups:
-      docusaurus: { patterns: ["*"] }
-  - package-ecosystem: docker
-    directory: /
-    schedule: { interval: weekly }
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly }

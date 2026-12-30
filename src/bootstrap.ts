@@ -1,5 +1,5 @@
 // First administrator from the environment, for setups without a terminal
-// (e.g. a NAS Docker UI). Only acts when there are no accounts at all.
+// (a machine set up by NixOS). Only acts when there are no accounts at all.
 import bcrypt from 'bcryptjs';
 import type { FastifyBaseLogger } from 'fastify';
 import { db, audit, one } from './db.js';

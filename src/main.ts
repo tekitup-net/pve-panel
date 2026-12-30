@@ -14,7 +14,7 @@ import fastifyStatic from '@fastify/static';
 import { config } from './config.js';
 import { db } from './db.js';
 import { bootstrapAdmin } from './bootstrap.js';
-import { versionInfo, updateStatus } from './version.js';
+import { versionInfo } from './version.js';
 import { currentScheme } from './appearance.js';
 import sessions from './auth/sessions.js';
 import consoleRoutes from './console/console.js';
@@ -113,7 +113,7 @@ async function buildServer(name: string, module: Type, setup: (app: FastifyInsta
   await app.register(rateLimit, { global: false, keyGenerator: (req) => sender(req.ip) });
   // Public: the sign-in page shows the product name before anyone is signed in.
   app.get('/api/brand', async () => ({ name: config.brand.name, ...brandingAssets(), scheme: currentScheme() }));
-  // Liveness for Docker/monitoring: the process runs and the database answers.
+  // Liveness for monitoring: the process runs and the database answers.
   app.get('/healthz', { logLevel: 'warn' }, async (req, reply) => {
     try {
       db.prepare('SELECT 1').get();
@@ -158,10 +158,6 @@ bootstrapAdmin(admin.log);
 await customer.nest.listen(config.port, config.host);
 await admin.nest.listen(config.adminPort, config.adminHost);
 
-setTimeout(() => updateStatus().then((u) => {
-  if (u.updateAvailable && u.latest) admin.log.warn(`A newer version is available: ${u.latest.version} (${u.latest.url})`);
-}), 15_000).unref();
-
 // Secure cookies are dropped by browsers on plain http (except localhost).
 for (const [portal, url] of Object.entries<string>(config.oidc.enabled ? config.oidc.publicUrl : {})) {
   if (url && config.cookieSecure && /^http:\/\//.test(url) && !/^http:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/.test(url)) {
@@ -170,7 +166,7 @@ for (const [portal, url] of Object.entries<string>(config.oidc.enabled ? config.
   }
 }
 
-// Stop cleanly on docker stop / Ctrl+C: finish open requests, close the database.
+// Stop cleanly when systemd stops the service, or on Ctrl+C: finish open requests, close the database.
 let stopping = false;
 for (const signal of ['SIGTERM', 'SIGINT'] as const) {
   process.on(signal, async () => {
@@ -185,10 +181,7 @@ for (const signal of ['SIGTERM', 'SIGINT'] as const) {
   });
 }
 
-if (process.env.PANEL_IN_CONTAINER === '1') {
-  admin.log.info('Running in a container: the admin interface listens on all interfaces inside it. '
-    + 'Publish port 3001 only on 127.0.0.1 of the host (see docker-compose.yml).');
-} else if (config.adminHost !== '127.0.0.1' && config.adminHost !== '::1' && config.adminHost !== 'localhost') {
+if (config.adminHost !== '127.0.0.1' && config.adminHost !== '::1' && config.adminHost !== 'localhost') {
   admin.log.warn(`Admin interface is listening on ${config.adminHost}:${config.adminPort}. `
     + 'Make sure a firewall or VPN restricts who can reach it.');
 }

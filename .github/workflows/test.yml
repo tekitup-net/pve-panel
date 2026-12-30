@@ -1,17 +1,11 @@
 # Automated tests: unit + API tests (simulated Proxmox, real panel process) on
 # Node 22 and 24, and browser tests (Playwright, Chromium).
-#
-# Runs for pull requests and branches other than main. On main and release tags
-# the Docker workflow calls this workflow first and only publishes the image when
-# all tests pass.
 
 name: Tests
 
 on:
   pull_request:
   push:
-    branches-ignore: [main]
-  workflow_call:
   workflow_dispatch:
 
 permissions:

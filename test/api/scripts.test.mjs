@@ -21,7 +21,7 @@ const run = (script, ...args) => new Promise((done) => {
     cwd: root,
     env: {
       PATH: process.env.PATH, DOTENV_CONFIG_PATH: path.join(dir, 'no-such.env'), JWT_SECRET: 'x'.repeat(40), PVE_URL: mock.url,
-      PVE_TOKEN_ID: 'panel@pve!panel', PVE_TOKEN_SECRET: 'x', DB_PATH: path.join(dir, 'panel.db'), UPDATE_CHECK: 'false',
+      PVE_TOKEN_ID: 'panel@pve!panel', PVE_TOKEN_SECRET: 'x', DB_PATH: path.join(dir, 'panel.db'),
     },
   });
   let out = '';

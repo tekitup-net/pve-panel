@@ -2,7 +2,6 @@
 // Each line of the output is one check. What a page shows is for the tests of the pages: admin-lists, admin-customers, admin-settings.
 // PW_CHROMIUM_PATH=/path/to/chromium node test/pages/admin-shell.mjs [DIRECTORY_OF_THE_SCREENSHOTS]
 import { mkdtempSync, readFileSync } from 'node:fs';
-import http from 'node:http';
 import { tmpdir } from 'node:os';
 import { DatabaseSync } from 'node:sqlite';
 import { chromium } from '@playwright/test';
@@ -11,15 +10,7 @@ const out = process.argv[2] ?? mkdtempSync(`${tmpdir()}/pages-`);
 const ok = (n, v, x = '') => { console.log(v ? 'OK   ' : 'FAIL ', n, x); if (!v) process.exitCode = 1; };
 const version = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')).version;
 const PASSWORD = 'another-long-password', LENA = 'lena@epitech.example', ZOE = 'zoe@epitech.example', SECOND = 'second@example.com';
-// In place of GitHub: which release is the latest. A check changes the answer.
-const releases = { tag: 'v99.1.0' };
-const github = http.createServer((req, res) => {
-  res.writeHead(200, { 'content-type': 'application/json' });
-  res.end(JSON.stringify({ tag_name: releases.tag, html_url: `https://example.com/releases/${releases.tag}`, published_at: '2026-12-01T10:00:00Z' }));
-});
-await new Promise((r) => github.listen(0, '127.0.0.1', r));
-const st = await startStack({ env: { PANEL_NAME: 'TekitUp', SITES_DOMAIN: 'app.tekitup.fr', SITES_GATEWAY: '2a0c:b641:891:205::2', PORTS_HOST: '191.96.88.70',
-  UPDATE_CHECK: 'true', UPDATE_CHECK_URL: `http://127.0.0.1:${github.address().port}/latest` } });
+const st = await startStack({ env: { PANEL_NAME: 'TekitUp', SITES_DOMAIN: 'app.tekitup.fr', SITES_GATEWAY: '2a0c:b641:891:205::2', PORTS_HOST: '191.96.88.70' } });
 const c = await st.customerWith(LENA);
 const api = await st.adminSession();
 await api.post('/api/admin/users', { email: SECOND, password: PASSWORD, isAdmin: true });
@@ -43,7 +34,6 @@ try {
   // The numbers of the menu, as "page=number (title)".
   const numbers = () => ad.locator('.nav-item .count.alert').evaluateAll((all) => all.map((n) => `${n.closest('.nav-item').id.slice(4)}=${n.textContent} (${n.title})`).join(' '));
   const number = (name, n) => ad.waitForFunction(([t, want]) => (document.querySelector(`#nav-${t} .count.alert`)?.textContent ?? '') === want, [name, n]);
-  const dot = () => ad.evaluate(() => getComputedStyle(document.querySelector('#nav-about'), '::after').content !== 'none');
   const hash = () => new URL(ad.url()).hash;
   // What shows that a page is open.
   const pages = { customers: '#user-rows', members: '#member-rows', gateway: '#gateway-filter', tickets: '[data-ticket-open]', activity: '[data-refresh-audit]',
@@ -70,7 +60,6 @@ try {
   const states = await ad.locator('.nav-item').evaluateAll((all) => all.map((t) => t.getAttribute('aria-current')).join());
   ok('Servers opens first: its line alone is marked, and the page has its name', states === 'true,false,false,false,false,false,false' && await ad.locator(pages.servers).count() === 1 && await ad.textContent('#admin-view h1') === 'Servers', states);
   ok('the numbers are there from the start: who is not a member, what waits for an answer', await numbers() === 'customers=1 (Not in the list of members) tickets=1 (Waiting for an answer)', await numbers());
-  ok('the version has a dot when a release is newer', await ad.locator('#nav-about.has-update').count() === 1 && await dot() && await ad.getAttribute('#nav-about', 'title') === 'Version 99.1.0 is available');
   await shot('shell');
 
   // ---- Each line of the menu opens its page, and each page has its address
@@ -114,10 +103,7 @@ try {
 
   // ---- The version
   await ad.click('#nav-about'); await ad.waitForSelector(pages.about);
-  ok('the version of the menu opens About', await marked() === 'about' && await ad.locator(pages.members).count() === 0);
-  releases.tag = 'v0.0.1'; await ad.click('[data-check-updates]'); await ad.waitForSelector('.about-notice.ok');
-  ok('the dot goes when About finds nothing newer', await ad.locator('#nav-about.has-update').count() === 0 && !(await dot()) && await ad.getAttribute('#nav-about', 'title') === 'About this version'
-    && await ad.textContent('#nav-about') === `Version ${version}-dev`);
+  ok('the version of the menu opens About', await marked() === 'about' && await ad.locator(pages.members).count() === 0 && await ad.getAttribute('#nav-about', 'title') === 'About this version');
 
   // ---- A reload, and a session that ends while a page is open
   await ad.reload(); await ad.waitForSelector(pages.about);
@@ -150,4 +136,4 @@ try {
   ok('the next admin: "Your account" is their own security', await text('#admin-2fa .twofa-title') === 'Two-factor authentication On');
   await shot('shell-account');
   ok('no error', !errs.length, errs.join());
-} catch (e) { console.log('FAIL ', e.message.slice(0, 700)); process.exitCode = 1; } finally { await b.close(); db.close(); await st.stop(); github.close(); }
+} catch (e) { console.log('FAIL ', e.message.slice(0, 700)); process.exitCode = 1; } finally { await b.close(); db.close(); await st.stop(); }

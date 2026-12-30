@@ -110,7 +110,7 @@ export function App() {
       case 'activity': return <Activity />;
       case 'account': return <Account email={who.email} />;
       case 'settings': return <Settings me={who.email} />;
-      case 'about': return <About onAbout={setAbout} />;
+      case 'about': return <About />;
     }
   };
 
@@ -120,7 +120,6 @@ export function App() {
   const waiting = tickets.filter((t) => t.state === 'open' && !t.answered).length;
   const number = (at: At) => (at === 'customers' && notListed ? { count: notListed, alert: 'Not in the list of members' }
     : at === 'tickets' && waiting ? { count: waiting, alert: 'Waiting for an answer' } : {});
-  const newer = about?.update.updateAvailable ? about.update.latest : null;
   return (
     <>
       <main id="login-view" className="login admin-login" hidden={!!me || !visit}>
@@ -150,9 +149,9 @@ export function App() {
               </button>
               <button
                 id="nav-about"
-                className={newer ? 'link-btn panel-version has-update' : 'link-btn panel-version'}
+                className="link-btn panel-version"
                 hidden={!about}
-                title={newer ? `Version ${newer.version} is available` : 'About this version'}
+                title="About this version"
                 aria-current={view.at === 'about'}
                 onClick={() => go('about')}
               >

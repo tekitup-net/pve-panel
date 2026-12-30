@@ -1,10 +1,10 @@
 {
   "name": "pve-panel",
-  "version": "1.17.0",
-  "description": "Customer self-service control panel for Proxmox VE",
+  "version": "2.0.0",
+  "description": "The panel of TekitUp: members manage their servers, CI runners, websites and ports on Proxmox VE",
   "private": true,
   "license": "MIT",
-  "author": "Sebastian Flint",
+  "author": "Association TekitUp",
   "type": "module",
   "main": "dist/main.js",
   "files": [
@@ -12,11 +12,11 @@
   ],
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/sebastianflint/pve-panel.git"
+    "url": "git+https://github.com/tekitup-net/pve-panel.git"
   },
-  "homepage": "https://github.com/sebastianflint/pve-panel#readme",
+  "homepage": "https://github.com/tekitup-net/pve-panel#readme",
   "bugs": {
-    "url": "https://github.com/sebastianflint/pve-panel/issues"
+    "url": "https://github.com/tekitup-net/pve-panel/issues"
   },
   "scripts": {
     "build": "npm run build:server && npm run build:web",

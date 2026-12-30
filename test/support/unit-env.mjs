@@ -11,5 +11,4 @@ process.env.PVE_URL ??= 'http://127.0.0.1:9';
 process.env.PVE_TOKEN_ID ??= 'panel@pve!panel';
 process.env.PVE_TOKEN_SECRET ??= 'x';
 process.env.DB_PATH = path.join(dir, 'unit.db');
-process.env.UPDATE_CHECK = 'false';
 process.on('exit', () => fs.rmSync(dir, { recursive: true, force: true }));

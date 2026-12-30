@@ -3,7 +3,7 @@
 import { Controller, Delete, Get, HttpCode, NotFoundException, Param, Query, Req } from '@nestjs/common';
 import { audit, all, one } from '../db.js';
 import { config } from '../config.js';
-import { versionInfo, updateStatus } from '../version.js';
+import { versionInfo } from '../version.js';
 import type { SignedIn } from '../common/types.js';
 import type { AboutInfo, AuditLine, GatewayList } from './admin.types.js';
 
@@ -38,12 +38,8 @@ export class AdminController {
   }
 
   @Get('about')
-  async about(@Query('refresh') refresh?: string): Promise<AboutInfo> {
-    return {
-      ...versionInfo,
-      uptimeSeconds: Math.round(process.uptime()),
-      update: await updateStatus({ force: refresh === '1' }),
-    };
+  about(): AboutInfo {
+    return { ...versionInfo, uptimeSeconds: Math.round(process.uptime()) };
   }
 
   @Get('audit')

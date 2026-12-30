@@ -133,7 +133,6 @@ export async function startStack({ env = {}, mail = false } = {}) {
     ADMIN_PORT: String(adminPort),
     INITIAL_ADMIN_EMAIL: ADMIN.email,
     INITIAL_ADMIN_PASSWORD: ADMIN.password,
-    UPDATE_CHECK: 'false',
     ...env,
   };
   const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'dist/main.js'], {
