@@ -63,6 +63,31 @@ test('the emails follow the language a person reads the panel in', async () => {
   assert.ok(mail.text.includes('Votre serveur est installé.') && mail.html.includes('Ouvrir le serveur') && mail.html.includes('Si le bouton ne marche pas'), mail.text);
 });
 
+test('somebody an admin approves is told by email, in their language, and nobody else is', async () => {
+  const admin = await stack.adminSession();
+  stack.smtp.messages.length = 0;
+  // Many addresses pasted in Members, or somebody without an account: no email, whatever is asked.
+  assert.equal((await admin.post('/api/admin/students', { emails: 'a@example.com b@example.com', tell: true })).json.told, false);
+  assert.equal((await admin.post('/api/admin/students', { emails: 'nobody@example.com', tell: true })).json.told, false);
+  await sleep(400);
+  assert.equal(stack.smtp.messages.length, 0);
+
+  // lena reads the panel in French since the test above.
+  assert.deepEqual((await admin.post('/api/admin/students', { emails: 'Lena@Example.com', tell: true })).json, { added: 1, known: 0, invalid: [], told: true });
+  await waitFor(() => stack.smtp.messages.length >= 1, { what: 'the email of the approval' });
+  const [mail] = stack.smtp.messages;
+  assert.deepEqual([mail.to, mail.subject], ['lena@example.com', '[PVE Panel] Votre compte est validé']);
+  assert.ok(mail.html.includes('Ouvrir le panel') && mail.text.includes(stack.customerUrl), mail.text);
+  // Already in the list: nothing is added, so nothing is sent again.
+  assert.equal((await admin.post('/api/admin/students', { emails: 'lena@example.com', tell: true })).json.told, false);
+  // Added from the page Members, where nobody asks for an email: none.
+  assert.equal((await admin.del('/api/admin/students/lena@example.com')).status, 204);
+  assert.equal((await admin.post('/api/admin/students', { emails: 'lena@example.com' })).json.told, false);
+  await sleep(400);
+  assert.equal(stack.smtp.messages.length, 1);
+  stack.smtp.messages.length = 0;
+});
+
 test('the message for everybody goes by email only when the admin asks, to each in their language', async () => {
   const admin = await stack.adminSession();
   const text = 'Maintenance on 4 January from 14:00 to 15:00.\nYour servers <b>will</b> have no Internet for a few minutes.';

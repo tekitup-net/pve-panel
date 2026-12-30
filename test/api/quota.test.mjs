@@ -56,9 +56,9 @@ test('a new server: only when it is offered, once, and inside the quota', async 
   const hers = one(`SELECT email FROM users WHERE id = ${lena.userId}`).email;
   assert.equal((await lena.post('/api/admin/students', { emails: hers })).status >= 400, true, 'not by herself');
   const added = (await admin.post('/api/admin/students', { emails: `A@Epitech.eu\nb@epitech.eu, a@epitech.eu;not-an-address x@y ${hers}` })).json;
-  assert.deepEqual(added, { added: 3, known: 0, invalid: ['not-an-address', 'x@y'] });
+  assert.deepEqual(added, { added: 3, known: 0, invalid: ['not-an-address', 'x@y'], told: false });
   assert.deepEqual(await members(), ['a@epitech.eu', 'b@epitech.eu', hers].sort());
-  assert.deepEqual((await admin.post('/api/admin/students', { emails: 'b@epitech.eu c@epitech.eu' })).json, { added: 1, known: 1, invalid: [] });
+  assert.deepEqual((await admin.post('/api/admin/students', { emails: 'b@epitech.eu c@epitech.eu' })).json, { added: 1, known: 1, invalid: [], told: false });
   assert.equal((await admin.get('/api/admin/users')).json.find((u) => u.id === lena.userId).notListed, false, 'in the list: no longer shown as missing');
   assert.equal(await create(lena), 409, 'until provision offers');
   assert.equal((await admin.del(`/api/admin/students/${encodeURIComponent(hers)}`)).status, 204);

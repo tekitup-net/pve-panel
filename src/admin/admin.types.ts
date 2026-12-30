@@ -11,6 +11,8 @@ export interface StudentsAdded {
   added: number;
   known: number;
   invalid: string[];
+  /** The person was told by email: only for one person, whom an admin approves. */
+  told: boolean;
 }
 
 /** Who has which website name and which port of the gateway. */

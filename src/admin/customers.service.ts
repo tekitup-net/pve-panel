@@ -6,7 +6,7 @@ import { clusterGuests, type Guest } from '../pve.js';
 import * as totp from '../totp.js';
 import { endSessions } from '../auth/sessions.js';
 import { deleteAllPasskeys } from '../passkeys.js';
-import { emailConfigured } from '../mail.js';
+import { approvedMessage, emailConfigured, sendMail } from '../mail.js';
 import { sendInvitation, unusablePassword, inviteState } from '../invite.js';
 import type { SignedIn } from '../common/types.js';
 import type { AdminUser, DeletionPlan, Student, StudentsAdded, UserCreated } from './admin.types.js';
@@ -178,7 +178,7 @@ export class CustomersService {
   }
 
   /** Many at once: one address per line, or separated by commas, semicolons or spaces. */
-  addMembers(req: SignedIn, emails: string): StudentsAdded {
+  addMembers(req: SignedIn, emails: string, tell = false): StudentsAdded {
     const words = [...new Set(emails.toLowerCase().split(/[\s,;]+/).filter(Boolean))];
     // These words go into the tags and the names of Proxmox: provision-fr-mlh1 checks them the same way.
     const invalid = words.filter((word) => !/^[a-z0-9._+-]{1,64}@[a-z0-9.-]{1,64}\.[a-z]{2,24}$/.test(word));
@@ -193,7 +193,11 @@ export class CustomersService {
       throw err;
     }
     if (added) audit(req, null, 'admin_students_added', added === 1 && words.length === 1 ? { email: words[0] } : { count: added });
-    return { added, known: words.length - invalid.length - added, invalid };
+    // "Approve": one person, who has an account here. Never the many addresses that an admin pastes in Members.
+    const person = tell && added === 1 && words.length === 1 && emailConfigured()
+      ? one<{ email: string; lang: string | null }>('SELECT email, lang FROM users WHERE lower(email) = ? AND deleting = 0', words[0]) : undefined;
+    if (person) sendMail({ to: person.email, ...approvedMessage({ lang: person.lang }) }).catch(() => {});
+    return { added, known: words.length - invalid.length - added, invalid, told: !!person };
   }
 
   removeMember(req: SignedIn, address: string) {

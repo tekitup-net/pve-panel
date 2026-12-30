@@ -1,7 +1,7 @@
 // The accounts: what each one uses, and one more behind "Add customer". A line opens the page of the account (Customer.tsx).
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
-import type { AdminServer, AdminUser, DeletionPlan, UserCreated } from '../../../src/admin/admin.types.ts';
+import type { AdminServer, AdminUser, DeletionPlan, StudentsAdded, UserCreated } from '../../../src/admin/admin.types.ts';
 import { get, post } from '../../shared/api.ts';
 import { api, confirmAction, fail, generatePassword, promptText, toast } from '../../shared/ui.js';
 import { Icon } from '../../shared/Icon.tsx';
@@ -80,9 +80,9 @@ export function Customers({ id, me, seenUsers, showServers }: CustomersProps) {
   const approve = async (u: AdminUser) => {
     if (!await confirmAction(`Add ${u.email} to the list of members? They can then create servers.`, 'Approve')) return;
     try {
-      await post('/api/admin/students', { emails: u.email });
+      const { told } = await post<StudentsAdded>('/api/admin/students', { emails: u.email, tell: true });
       change(u.id, { notListed: false });
-      toast(`${u.email} is in the list of members`);
+      toast(`${u.email} is in the list of members${told ? ', and told by email' : ''}`);
     } catch (err) { fail(err); }
   };
   const reset = async (u: AdminUser) => {

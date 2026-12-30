@@ -214,6 +214,20 @@ export function readyMessage({ vmid, name, lang }: { vmid: number; name: string;
   };
 }
 
+// ---- Somebody an admin approves (TekitUp) --------------------------------------------------
+// They signed in, were not in the list of members, and read that they had to wait: nothing else tells them it is over.
+export function approvedMessage({ lang }: { lang?: Lang }): Message {
+  const panel = emailSettings().panelUrl;
+  const title = say(lang, 'Your account is approved', 'Votre compte est validé');
+  const body = say(lang, 'You are now on our list of members. You can create your first server.',
+    'Vous êtes maintenant dans notre liste de membres. Vous pouvez créer votre premier serveur.');
+  return {
+    subject: `[${config.brand.name}] ${title}`,
+    text: `${title}\n\n${body}${panel ? `\n${panel}` : ''}`,
+    html: layout({ title, paragraphs: [esc(body)], button: panel ? { href: panel, label: say(lang, 'Open the panel', 'Ouvrir le panel') } : null, lang }),
+  };
+}
+
 // ---- Our message for everybody (TekitUp) --------------------------------------------------
 // What an admin writes at the top of the panel, such as a maintenance, for who does not open the panel that day.
 export function noticeMessage({ text, lang }: { text: string; lang?: Lang }): Message {

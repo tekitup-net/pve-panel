@@ -84,10 +84,10 @@ export class CustomersController {
   @Post('students')
   @HttpCode(200)
   @RouteSchema({
-    body: { type: 'object', required: ['emails'], additionalProperties: false, properties: { emails: { type: 'string', maxLength: 200_000 } } },
+    body: { type: 'object', required: ['emails'], additionalProperties: false, properties: { emails: { type: 'string', maxLength: 200_000 }, tell: { type: 'boolean' } } },
   })
-  addMembers(@Req() req: SignedIn, @Body() sent: { emails: string }): StudentsAdded {
-    return this.customers.addMembers(req, sent.emails);
+  addMembers(@Req() req: SignedIn, @Body() sent: { emails: string; tell?: boolean }): StudentsAdded {
+    return this.customers.addMembers(req, sent.emails, sent.tell);
   }
 
   @Delete('students/:email')
