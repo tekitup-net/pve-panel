@@ -1,7 +1,40 @@
-# TekitUp panel
+<p align="center">
+  <a href="https://tekitup.net">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/tekitup-net/website/main/docs/logo-dark.png">
+      <img src="https://raw.githubusercontent.com/tekitup-net/website/main/docs/logo-light.png" alt="TekitUp" width="240">
+    </picture>
+  </a>
+</p>
 
-The panel of [TekitUp](https://tekitup.net), an association in Mulhouse that runs its own network
-(AS208674) and gives its members servers on Proxmox VE.
+<p align="center">
+  <b>The panel of TekitUp.</b><br>
+  Where the members of the association get their servers, CI runners, websites and ports,<br>
+  on the Proxmox VE cluster and the network (AS208674) that the association runs itself.
+</p>
+
+<p align="center">
+  <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-everywhere-3178C6">
+  <img alt="NestJS" src="https://img.shields.io/badge/API-NestJS%20on%20Fastify-E0234E">
+  <img alt="React" src="https://img.shields.io/badge/UI-React%20%2B%20Vite-61DAFB">
+  <img alt="SQLite" src="https://img.shields.io/badge/data-SQLite-003B57">
+  <img alt="Proxmox VE" src="https://img.shields.io/badge/Proxmox%20VE-API-E57000">
+  <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-lightgrey">
+</p>
+
+<p align="center">
+  <a href="#what-it-does">What it does</a> ·
+  <a href="#how-it-works">How it works</a> ·
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#tests">Tests</a> ·
+  <a href="#where-things-are">Where things are</a> ·
+  <a href="https://panel.tekitup.net">panel.tekitup.net</a>
+</p>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/server-dark.png">
+  <img src="docs/server-light.png" alt="The page of a server: its size, its addresses and its usage">
+</picture>
 
 It is two websites served by one program:
 
@@ -38,15 +71,12 @@ browser ──> admin (port 3001) ─┴─> one Node.js program ──> SQLite 
                                          └──> Proxmox VE API (a token with few rights)
 ```
 
-- The panel never makes a machine itself. It writes what a member asks in its database. A second
-  machine of the association reads the request, does the work in Proxmox and writes the answer.
-  That program is `provisioning.py`, in the NixOS configuration of the association
-  (`tiu-nix-config`).
-- The panel asks Proxmox directly for what is fast and safe: the state of a server, its graphs,
-  start and stop, snapshots, the console.
-- Websites and ports are applied by a gateway that asks the panel which name or port goes where.
-- The administration is its own server on its own port, with its own files: nothing of it is in
-  what a member downloads.
+| | |
+|---|---|
+| **It never makes a machine itself** | The panel writes what a member asks in its database. A second machine of the association reads the request, does the work in Proxmox and writes the answer: [`provision`](https://github.com/tekitup-net/provision). |
+| **It asks Proxmox what is fast and safe** | The state of a server, its graphs, start and stop, snapshots, the console. |
+| **A gateway applies websites and ports** | It asks the panel which name or port goes where. |
+| **The administration is apart** | Its own server on its own port, with its own files: nothing of it is in what a member downloads. |
 
 ## Built with
 
@@ -54,7 +84,7 @@ TypeScript everywhere. [NestJS](https://nestjs.com) on Fastify for the API, Reac
 [Vite](https://vite.dev) and TanStack Query for the two interfaces, SQLite through `node:sqlite`.
 Node.js 22.13 or newer; production runs Node.js 24.
 
-## Run it on your machine
+## Quick start
 
 ```sh
 npm ci
@@ -105,10 +135,10 @@ named by `PW_CHROMIUM_PATH`.
 
 ## Deployment
 
-The association deploys with NixOS. The package is
-`nixos-configurations/panel-fr-mlh1/package.nix` in `tiu-nix-config`: it names one commit of this
-repository. Changing that commit and its hash there is a deployment. The settings are in
-`panel.nix` beside it, and the secrets are encrypted with sops.
+The association deploys with NixOS. The package is `nixos-configurations/panel-fr-mlh1/package.nix` in
+[`tiu-nix-config`](https://github.com/tekitup-net/tiu-nix-config): it names one commit of this repository.
+Changing that commit and its hash there is a deployment. The settings are in `panel.nix` beside it, and the
+secrets are encrypted with sops.
 
 ## License and origin
 
