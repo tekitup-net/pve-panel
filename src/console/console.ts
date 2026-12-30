@@ -7,7 +7,7 @@ import type { FastifyInstance } from 'fastify';
 import WebSocket, { type Data } from 'ws';
 import { audit } from '../db.js';
 import { config } from '../config.js';
-import { pve, guestPath, authHeader, tlsOptions } from '../pve.js';
+import { pve, guestPath, authHeader, tlsOptions, PveError } from '../pve.js';
 import type { SignedIn } from '../common/types.js';
 import { usableGuest, isCustom, fixedIps, type Config, type ListedGuest } from '../vms/guests.js';
 
@@ -20,6 +20,9 @@ interface Session { userId: number; guest: ListedGuest; port: number; ticket: st
 // consumed by the first websocket connection that presents its id.
 const sessions = new Map<string, Session>();
 const SESSION_TTL_MS = 30_000;
+// An open console is asked again this often whether its person may still use the server: unshared, suspended, given to
+// somebody else, deleted, signed out. Not at each of these places: one that is forgotten would leave the console open.
+const CHECK_MS = Math.max(200, Number(process.env.CONSOLE_CHECK_MS) || 5_000);
 
 // TekitUp: a serial port has room for one terminal, a second one waits without a word.
 // So the last window opened takes it from the one before. VMID: who has it, and how to end it.
@@ -128,6 +131,17 @@ export default async function consoleRoutes(app: FastifyInstance) {
     });
     client.on('close', closeBoth);
     client.on('error', closeBoth);
+
+    // At once too: the session may be 30 seconds old.
+    const check = () => (async () => {
+      const now = await app.accountOf(req);
+      // A refusal of the panel has a status under 500. Proxmox that does not answer, or refuses us, is not one: the console stays.
+      const refused = !now || await usableGuest(now, s.guest.vmid).then(() => false, (err) => !(err instanceof PveError) && (err?.statusCode ?? 500) < 500);
+      if (refused && client.readyState === WebSocket.OPEN) { client.close(4003, 'No access to this server any more'); closeBoth(); }
+    })().catch((err) => req.log.warn({ err, vmid: s.guest.vmid }, 'console access check failed'));
+    void check();
+    const checks = setInterval(check, CHECK_MS);
+    client.on('close', () => clearInterval(checks));
 
     if (s.login) {
       const { vmid } = s.guest;

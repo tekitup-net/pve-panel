@@ -148,8 +148,18 @@ test('the quota counts a server that is reinstalled, one made smaller but not re
   assert.equal(await used(), '3 6144');
   assert.equal(await rollback(), 409);
   await (owner ? admin.put('/api/admin/vms/102', { userId: owner }) : admin.del('/api/admin/vms/102'));
+  // A snapshot that brings a size back is a change of size like the others: one at a time.
+  db.exec("UPDATE users SET os = 'debian-13' WHERE id = " + lena.userId);
+  assert.equal(await rollback(), 409, 'a new server is on its way, and the quota does not see it yet');
+  db.exec("UPDATE users SET os = '' WHERE id = " + lena.userId);
+  db.exec("UPDATE vms SET resize = '1 2048 32' WHERE vmid = 101");
+  assert.equal(await rollback(), 409, 'a new size is on its way');
+  db.exec('UPDATE vms SET resize = NULL');
   assert.equal(await rollback(), 200);
+  assert.deepEqual([await rollback(), await create(lena, { cores: 1, memoryMb: 2048 }), await resize(lena, 101, { diskGb: 33 })], [409, 409, 409], 'until Proxmox has finished');
   await waitFor(() => vm.cfg.cores === 4, { what: 'the rollback' });
+  await waitFor(async () => await resize(lena, 101, { diskGb: 33 }) === 200, { what: 'the end of the rollback, for the panel' });
+  db.exec('UPDATE vms SET resize = NULL');
   Object.assign(vm.cfg, { cores: 2, memory: 4096 });
   Object.assign(vm, { maxcpu: 2, maxmem: 4 * 2 ** 30, snaps: [] });
 });

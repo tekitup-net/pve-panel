@@ -29,6 +29,7 @@ export interface User {
   totp_pending: string | null;
   totp_enabled: number;
   totp_required: number;
+  session_no: number;
   totp_last_step: number | null;
   recovery_codes: string | null;
   oidc_issuer: string | null;
@@ -99,6 +100,9 @@ function addColumn(table: string, column: string, definition: string) {
 
 // Self-service server creation (off unless an admin enables it per customer)
 addColumn('users', 'can_create', 'INTEGER NOT NULL DEFAULT 0');
+// The number that the sessions of a person carry. One more, and they are all over: signing out, a new password, a
+// second factor that an admin removed.
+addColumn('users', 'session_no', 'INTEGER NOT NULL DEFAULT 0');
 addColumn('users', 'max_servers', 'INTEGER NOT NULL DEFAULT 0');
 addColumn('users', 'max_cores', 'INTEGER NOT NULL DEFAULT 0');
 addColumn('users', 'max_memory_mb', 'INTEGER NOT NULL DEFAULT 0');
@@ -365,6 +369,9 @@ db.exec(`
   CREATE UNIQUE INDEX IF NOT EXISTS vm_links_pair ON vm_links(min(asker, other), max(asker, other));
   CREATE TRIGGER IF NOT EXISTS vm_links_of_owner AFTER UPDATE OF user_id ON vms WHEN NEW.user_id IS NOT OLD.user_id
   BEGIN DELETE FROM vm_links WHERE NEW.vmid IN (asker, other); END;
+  -- Its names and its ports too: they were asked by the person who had it, and count in their number.
+  CREATE TRIGGER IF NOT EXISTS sites_ports_of_owner AFTER UPDATE OF user_id ON vms WHEN NEW.user_id IS NOT OLD.user_id
+  BEGIN DELETE FROM sites WHERE vmid = NEW.vmid; DELETE FROM ports WHERE vmid = NEW.vmid; END;
 `);
 addColumn('vms', 'remove', 'INTEGER NOT NULL DEFAULT 0'); // TekitUp: see "how a request travels", as "resize" below
 // Of a new account. How many servers is not a choice: the size of all of them together is. The 5 are MAX_SERVERS in provision.py.

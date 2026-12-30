@@ -70,7 +70,8 @@ function requireUsable(rp: { usable: boolean }) {
 
 // ---- One-time challenges (kept in memory, short-lived) ------------------------------
 
-interface Challenge { challenge: string; rpID: string; origin: string; userId?: number }
+// scope: the site that asked. An answer given to the other site is refused, or a passkey of the members' site would open the administration.
+interface Challenge { scope: Scope; challenge: string; rpID: string; origin: string; userId?: number }
 const challenges = new Map<string, Challenge & { expires: number }>();
 function remember(entry: Challenge) {
   const key = crypto.randomBytes(24).toString('base64url');
@@ -78,10 +79,10 @@ function remember(entry: Challenge) {
   for (const [k, v] of challenges) if (v.expires < Date.now()) challenges.delete(k);
   return key;
 }
-function take(key: string) {
+function take(scope: Scope, key: string) {
   const entry = key ? challenges.get(key) : undefined;
   if (key) challenges.delete(key); // single use, even if verification fails
-  if (!entry || entry.expires < Date.now()) return null;
+  if (!entry || entry.expires < Date.now() || entry.scope !== scope) return null;
   return entry;
 }
 
@@ -110,12 +111,12 @@ export async function registrationOptions(scope: Scope, req: Asked, user: Pick<U
     authenticatorSelection: { residentKey: 'required', userVerification: 'required' },
     timeout: CHALLENGE_MS,
   });
-  const key = remember({ challenge: options.challenge, rpID: rp.rpID, origin: rp.origin, userId: user.id });
+  const key = remember({ scope, challenge: options.challenge, rpID: rp.rpID, origin: rp.origin, userId: user.id });
   return { options, key };
 }
 
-export async function finishRegistration(user: Pick<User, 'id'>, key: string, response: RegistrationResponseJSON, name?: string) {
-  const pending = take(key);
+export async function finishRegistration(scope: Scope, user: Pick<User, 'id'>, key: string, response: RegistrationResponseJSON, name?: string) {
+  const pending = take(scope, key);
   if (!pending || pending.userId !== user.id) throw new PasskeyError(400, 'This request expired. Please try again.');
   let result;
   try {
@@ -151,14 +152,14 @@ export async function authenticationOptions(scope: Scope, req: Asked) {
   requireUsable(rp);
   // No allowCredentials: the browser offers the passkeys it has for this domain.
   const options = await generateAuthenticationOptions({ rpID: rp.rpID, userVerification: 'required', timeout: CHALLENGE_MS });
-  const key = remember({ challenge: options.challenge, rpID: rp.rpID, origin: rp.origin });
+  const key = remember({ scope, challenge: options.challenge, rpID: rp.rpID, origin: rp.origin });
   return { options, key };
 }
 
 /** Verifies a sign-in; returns the user row. Same error for every failure reason. */
-export async function finishAuthentication(key: string, response: AuthenticationResponseJSON): Promise<User> {
+export async function finishAuthentication(scope: Scope, key: string, response: AuthenticationResponseJSON): Promise<User> {
   const refused = () => new PasskeyError(401, 'This passkey was not accepted. Use a passkey registered for this panel.');
-  const pending = take(key);
+  const pending = take(scope, key);
   if (!pending) throw new PasskeyError(401, 'The sign-in took too long. Please try again.');
   const stored = typeof response?.id === 'string' ? one<Stored>('SELECT * FROM passkeys WHERE id = ?', response.id) : null;
   if (!stored || stored.rp_id !== pending.rpID) throw refused();
@@ -222,3 +223,6 @@ export function deleteAllPasskeys(userId: number) {
 }
 
 export const passkeyCount = (userId: number) => one<{ n: number }>('SELECT COUNT(*) AS n FROM passkeys WHERE user_id = ?', userId)!.n;
+/** Whether this person has a passkey that works on this site. */
+export const hasPasskeyHere = (scope: Scope, req: Asked, userId: number) =>
+  relyingParty(scope, req).usable && !!one('SELECT 1 FROM passkeys WHERE user_id = ? AND rp_id = ?', userId, relyingParty(scope, req).rpID);

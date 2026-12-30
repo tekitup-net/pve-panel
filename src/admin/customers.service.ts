@@ -4,6 +4,7 @@ import bcrypt from 'bcryptjs';
 import { db, audit, all, one, type User } from '../db.js';
 import { clusterGuests, type Guest } from '../pve.js';
 import * as totp from '../totp.js';
+import { endSessions } from '../auth/sessions.js';
 import { deleteAllPasskeys } from '../passkeys.js';
 import { emailConfigured } from '../mail.js';
 import { sendInvitation, unusablePassword, inviteState } from '../invite.js';
@@ -142,6 +143,9 @@ export class CustomersService {
       totp.reset(id);
       audit(req, null, 'admin_twofa_reset', { email: user.email });
     }
+
+    // Whoever was signed in as this person is out: this is how an admin throws an intruder out.
+    if (password || sent.removePasskeys || sent.resetTotp || isAdmin === false) endSessions(id);
 
     const changed = (Object.keys(LIMITS) as Limit[]).filter((k) => k in sent);
     if (changed.length) {

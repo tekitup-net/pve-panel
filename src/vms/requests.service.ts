@@ -34,11 +34,43 @@ const askResize = db.prepare(`UPDATE vms SET resize = ?1 WHERE vmid = ?2 AND rei
 const askRemove = db.prepare('UPDATE vms SET remove = 1, resize = NULL WHERE vmid = ? AND reinstall IS NULL');
 const askReinstall = db.prepare('UPDATE vms SET reinstall = ? WHERE vmid = ? AND reinstall IS NULL');
 
+const changing = db.prepare(`SELECT 1 FROM users WHERE id = ?1 AND (${CREATING} OR EXISTS (SELECT 1 FROM vms WHERE user_id = ?1 AND ${RESIZING}))`);
+// The people with a snapshot that is being restored: the quota sees its size only when Proxmox has finished.
+const restoring = new Set<number>();
+const restored = new Map<number, number>(); // how many each person started, since the panel started
+const unfinished = () => new ConflictException('Another change is not finished yet. Try again in a few minutes.');
+
 // Nor a server that is being reinstalled: it is not in Proxmox for a moment, then it has the small disk of its image.
 function busy(account: Account) {
   if (one('SELECT 1 FROM vms WHERE user_id = ? AND reinstall IS NOT NULL', account.id)) {
     throw new ConflictException('One of your servers is being reinstalled. Try again in a few minutes.');
   }
+  if (restoring.has(account.id)) throw unfinished();
+}
+
+/**
+ * Around the quota of a new server or a new size: call it before, and what it returns after, with nothing awaited
+ * before the request is written. A restoration that ran in between, even one that is over, changed what was read.
+ */
+function quiet(account: Account) {
+  busy(account);
+  const before = restored.get(account.id);
+  return () => {
+    busy(account);
+    if (restored.get(account.id) !== before) throw unfinished();
+  };
+}
+
+/**
+ * A snapshot brings back the size that the server had: a change of size like the others, one at a time for each person,
+ * or two of them at once each pass a quota that does not see the other. Returns what to call when it is over.
+ */
+export function startRestoring(account: Account) {
+  busy(account);
+  if (changing.get(account.id)) throw unfinished();
+  restoring.add(account.id);
+  restored.set(account.id, (restored.get(account.id) ?? 0) + 1);
+  return () => void restoring.delete(account.id);
 }
 
 /**
@@ -68,8 +100,9 @@ export class RequestsService {
     const { system, cores, memoryMb, diskGb } = ask;
     const keys = publicKeys(ask.sshKeys ?? '');
     if (await hasSuspended(req.account.id)) throw new ConflictException('One of your servers is suspended: you cannot create another one');
-    busy(req.account);
+    const still = quiet(req.account);
     await checkQuota(req.account, { cores, memoryMb, diskGb });
+    still();
     if (!chooseSystem.run(system, `${cores} ${memoryMb} ${diskGb}`, req.account.id).changes) {
       throw new ConflictException('You have all the servers of your quota, or another change is not finished yet');
     }
@@ -99,9 +132,10 @@ export class RequestsService {
       if (next[k] !== now[k] && (next[k] < minimum || next[k] > maximum)) throw new ConflictException('A server has 1 to 16 CPU cores, 2 to 64 GB of memory, and 32 to 500 GB of disk');
     }
     if (next.diskGb < now.diskGb) throw new ConflictException(`Disks can only grow; this one has ${now.diskGb} GB`);
-    busy(req.account);
+    const still = quiet(req.account);
     await checkQuota(req.account, next, { ...now, ...countedSize(cfg, guest) });
-    if (!askResize.run(`${next.cores} ${next.memoryMb} ${next.diskGb}`, row.vmid).changes) throw new ConflictException('Another change is not finished yet. Try again in a few minutes.');
+    still();
+    if (!askResize.run(`${next.cores} ${next.memoryMb} ${next.diskGb}`, row.vmid).changes) throw unfinished();
     audit(req, row.vmid, 'size_asked', { before: now, after: next });
     return { asked: true };
   }

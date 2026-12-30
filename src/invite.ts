@@ -11,6 +11,7 @@ import { config } from './config.js';
 import { emailSettings, sendMail, invitationMessage } from './mail.js';
 import type { AdminUser } from './admin/admin.types.js';
 import type { Invitation, InvitationAccepted } from './auth/auth.types.js';
+import { endSessions } from './auth/sessions.js';
 
 export const INVITE_HOURS = 72;
 const hash = (t: string) => crypto.createHash('sha256').update(t).digest('hex');
@@ -80,6 +81,7 @@ export async function acceptInvitation(req: { ip: string }, token: unknown, pass
   db.prepare(`
     UPDATE users SET password_hash = ?, password_set = 1, invite_token_hash = NULL, invite_expires = NULL
     WHERE id = ?`).run(hashPw, r.user.id);
+  endSessions(r.user.id);
   audit({ account: r.user, ip: req.ip }, null, 'invite_accepted', { email: r.user.email });
   return { email: r.user.email };
 }

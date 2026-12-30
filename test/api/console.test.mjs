@@ -9,7 +9,7 @@ let lena;
 let tom;
 
 before(async () => {
-  stack = await startStack();
+  stack = await startStack({ env: { CONSOLE_CHECK_MS: '300' } });
   lena = await stack.customerWith('lena@example.com');
   tom = await stack.customerWith('tom@example.com');
   const admin = await stack.adminSession();
@@ -64,4 +64,34 @@ test('the last window takes the terminal, and someone who is removed loses it', 
   await hears(shared, 'starting serial terminal');
   assert.equal((await lena.del('/api/vms/102/members/tom@example.com')).status, 200);
   assert.equal(await shared.closed, '4002 Opened in another window');
+});
+
+test('a console closes when its person may not use the server any more', async () => {
+  const admin = await stack.adminSession();
+  const gone = '4003 No access to this server any more';
+  delete stack.mock.vms.get(102).cfg.vga; // a screen, which no other test closes
+
+  let screen = open(lena, await sessionOf(lena));
+  await hears(screen, 'RFB 003.008');
+  assert.equal((await admin.put('/api/admin/vms/102/suspended', { suspended: true })).status, 200);
+  assert.equal(await screen.closed, gone, 'suspended');
+  assert.equal((await admin.put('/api/admin/vms/102/suspended', { suspended: false })).status, 200);
+
+  assert.equal((await lena.post('/api/vms/102/members', { email: 'tom@example.com' })).status, 200);
+  screen = open(tom, await sessionOf(tom));
+  await hears(screen, 'RFB 003.008');
+  assert.equal((await lena.del('/api/vms/102/members/tom@example.com')).status, 200);
+  assert.equal(await screen.closed, gone, 'not shared any more');
+
+  screen = open(lena, await sessionOf(lena));
+  await hears(screen, 'RFB 003.008');
+  assert.equal((await admin.put('/api/admin/vms/102', { userId: tom.userId })).status, 200);
+  assert.equal(await screen.closed, gone, 'given to somebody else');
+
+  screen = open(tom, await sessionOf(tom));
+  await hears(screen, 'RFB 003.008');
+  const cookies = new Map(tom.cookies);
+  assert.equal((await tom.post('/api/auth/logout')).status, 204);
+  assert.equal(await screen.closed, gone, 'signed out');
+  tom.cookies = cookies;
 });

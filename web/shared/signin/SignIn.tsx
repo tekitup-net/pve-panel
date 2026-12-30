@@ -18,6 +18,7 @@ const SSO_ERRORS: Record<string, string> = {
   domain: t("Single sign-on isn't allowed for your email domain."),
   linked_other: t('Your account is already linked to a different single sign-on identity. Ask your provider to unlink it.'),
   denied: t('Sign-in was cancelled at the identity provider.'),
+  passkey: t('This account signs in with its passkey.'),
   expired: t("The sign-in couldn't be completed in this browser. Please try again. If it keeps happening, your administrator can see the reason in the activity log."),
   unavailable: t('Single sign-on is unavailable right now. Try again later.'),
   failed: t("Single sign-on didn't work. Please try again."),

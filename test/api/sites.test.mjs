@@ -54,6 +54,7 @@ test('only the gateway reads which name goes where, and a suspended or deleted s
   assert.equal(await (await from('2a0c:b641:891:205:0:0:0:2')).text(), all);
   db.exec('UPDATE vms SET suspended = 1 WHERE vmid = 102');
   assert.doesNotMatch(await (await from(GATEWAY)).text(), /shop/);
+  assert.equal((await tom.post('/api/sites', { name: 'more', vmid: 102 })).status, 403, 'no new name for a suspended server');
   db.exec('UPDATE vms SET suspended = 0 WHERE vmid = 102');
   assert.equal((await lena.del('/api/sites/api2')).status, 204);
   // provision-fr-mlh1 deleted the server: its names go with it.
@@ -69,6 +70,13 @@ test('only the gateway reads which name goes where, and a suspended or deleted s
   assert.equal((await admin.del('/api/admin/sites/shop')).status, 404);
   assert.equal(await (await from(GATEWAY)).text(), '');
   assert.equal(db.prepare("SELECT vmid FROM audit_log WHERE action = 'admin_site_removed'").get().vmid, 102);
+
+  // A server given to somebody else leaves its names and its ports behind: they were not asked by its new owner.
+  assert.equal((await tom.post('/api/sites', { name: 'again', vmid: 102 })).status, 201);
+  db.prepare("INSERT INTO ports (port, user_id, vmid, target, address) VALUES (20001, ?, 102, 22, '2a0c:b641:891:1::12')").run(tom.userId);
+  assert.equal((await admin.put('/api/admin/vms/102', { userId: lena.userId })).status, 200);
+  assert.deepEqual([db.prepare('SELECT COUNT(*) AS n FROM sites').get().n, db.prepare('SELECT COUNT(*) AS n FROM ports').get().n], [0, 0]);
+  assert.equal(await (await from(GATEWAY)).text(), '');
 });
 
 test('without a domain the service does not exist', async () => {

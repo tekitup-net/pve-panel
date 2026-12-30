@@ -154,4 +154,10 @@ test('the second factor of the panel comes after the provider, and there is no s
   const trusted = customer();
   assert.equal((await trusted.signIn({ ...lena, amr: ['pwd', 'otp'] })).next, '/');
   assert.deepEqual([...trusted.cookies.keys()], ['panel_session']);
+  // She has a passkey and no codes: the provider alone does not set codes up next to it.
+  db.prepare("INSERT INTO passkeys (id, user_id, rp_id, public_key, counter, name) SELECT 'k1', id, ?, 'x', 0, 'Key' FROM users WHERE oidc_subject = 'lena-1'").run(PANEL);
+  const alone = customer();
+  assert.equal((await alone.signIn(lena)).next, '/?sso_error=passkey');
+  assert.deepEqual([...alone.cookies.keys()], []);
+  db.exec('DELETE FROM passkeys');
 });

@@ -15,7 +15,8 @@ import { checkInvitation, acceptInvitation } from '../invite.js';
 import * as passkeys from '../passkeys.js';
 import { Public } from '../common/session.guard.js';
 import type { SignedIn } from '../common/types.js';
-import { AuthService, me } from './auth.service.js';
+import { AuthService, checkCodeTries, countCode, me } from './auth.service.js';
+import { endSessions } from './sessions.js';
 import type {
   Activated, Invitation, InvitationAccepted, Me, PasskeyQuestion, PendingStep, SignedIn as SignInAnswer, SignInOptions, TwoFactorSetup,
 } from './auth.types.js';
@@ -59,16 +60,21 @@ export class AuthController {
     }
     const { email, password } = sent;
     const user = findByEmail.get(email.trim()) as User | undefined;
-    const ok = await bcrypt.compare(password, user?.password_hash ?? DUMMY_HASH);
+    const ok = await this.auth.passwordIs(password, user?.password_hash ?? DUMMY_HASH);
 
     // Non-admins get the same answer as a wrong password on the admin port. So do admins on
     // the customer port: it is public, and nobody should guess their password there.
     if (!user || !ok || user.deleting || adminOnly !== !!user.is_admin) {
-      audit(req, null, adminOnly ? 'admin_login_failed' : 'login_failed', { email });
+      // What was typed is kept only when it has the shape of an address, as the page asks: it may be a password in the wrong field.
+      audit(req, null, adminOnly ? 'admin_login_failed' : 'login_failed', /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) ? { email } : null);
       throw new UnauthorizedException('Email or password is incorrect');
     }
     if (user.totp_enabled) return this.auth.pending(req, reply, user, 'verify');
-    if (user.totp_required || (adminOnly && config.auth.adminTotp)) return this.auth.pending(req, reply, user, 'setup');
+    if (user.totp_required || (adminOnly && config.auth.adminTotp)) {
+      // Somebody with a passkey has a second factor already: the password alone must not add codes next to it.
+      if (passkeys.hasPasskeyHere(scope, req, user.id)) throw new ForbiddenException('This account signs in with its passkey.');
+      return this.auth.pending(req, reply, user, 'setup');
+    }
     return this.auth.startSession(req, reply, user, null);
   }
 
@@ -81,7 +87,9 @@ export class AuthController {
   async verify(@Req() req: FastifyRequest, @Res({ passthrough: true }) reply: FastifyReply, @Body() sent: { code: string }): Promise<Me> {
     const user = this.auth.pendingUser(req, 'verify');
     if (!user) throw this.auth.expired();
+    checkCodeTries(user.id);
     const how = totp.verify(user.id, sent.code);
+    countCode(user.id, !!how);
     if (!how) {
       audit({ account: user, ip: req.ip }, null, this.auth.adminOnly ? 'admin_login_failed' : 'login_failed', { email: user.email, twoFactor: true });
       throw new UnauthorizedException('That code is not correct. Check the time on your phone and try the newest code.');
@@ -163,7 +171,7 @@ export class AuthController {
     const { adminOnly } = this.auth;
     let user: User;
     try {
-      user = await passkeys.finishAuthentication(sent.key, sent.response);
+      user = await passkeys.finishAuthentication(this.auth.scope, sent.key, sent.response);
     } catch (err) {
       audit(req, null, adminOnly ? 'admin_login_failed' : 'login_failed', { passkey: true, reason: (err as Error).message });
       throw err;
@@ -180,7 +188,10 @@ export class AuthController {
   @Public()
   @Post('logout')
   @HttpCode(204)
-  logout(@Res({ passthrough: true }) reply: FastifyReply): void {
+  async logout(@Req() req: FastifyRequest, @Res({ passthrough: true }) reply: FastifyReply): Promise<void> {
+    // Everywhere, not only in this browser: a copy of the cookie must not outlive the sign-out.
+    const account = await req.server.accountOf(req);
+    if (account) endSessions(account.id);
     reply.clearCookie(this.auth.cookie, { path: '/' }).clearCookie(this.auth.pendingCookie, { path: '/' });
   }
 

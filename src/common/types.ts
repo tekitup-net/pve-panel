@@ -16,6 +16,8 @@ export interface Claim {
   scope: string;
   sub?: number;
   email?: string;
+  /** The number of the sessions of this person when this one started: see endSessions. */
+  n?: number;
   stage?: SecondStage;
   verifier?: string;
   state?: string;

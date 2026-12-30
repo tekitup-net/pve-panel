@@ -8,9 +8,9 @@ import { audit } from '../db.js';
 import * as oidc from '../oidc.js';
 import { Public } from '../common/session.guard.js';
 import type { Claim } from '../common/types.js';
+import * as passkeys from '../passkeys.js';
 import { perMinute } from './auth.controller.js';
 import { AuthService } from './auth.service.js';
-import { SESSION_HOURS } from './sessions.js';
 
 // NestJS gives a reply its status before the method runs, and Fastify keeps a status that is set when it redirects:
 // without the code said here, the browser would get 200 and stay where it is.
@@ -124,13 +124,14 @@ export class OidcController {
     // The panel's own 2FA still applies, unless the provider confirmed MFA.
     const stage = oidc.secondStep(user, claims, { adminOnly });
     if (stage) {
+      // As with a password: somebody with a passkey has a second factor, and nothing else sets codes up next to it.
+      if (stage === 'setup' && passkeys.hasPasskeyHere(scope, req, user.id)) return this.fail(req, reply, 'passkey', `${user.email} has a passkey and no codes`);
       this.auth.pendingCookieFor(req, reply, user, stage);
       return this.continueTo(reply, '/?sso=2fa');
     }
 
-    const session = await reply.jwtSign({ sub: user.id, scope, email: user.email });
+    await this.auth.sessionCookies(reply, user);
     audit(actor, null, adminOnly ? 'admin_login' : 'login', { sso: true, idpMfa: oidc.idpUsedMfa(claims) });
-    reply.clearCookie(this.auth.pendingCookie, { path: '/' }).setCookie(this.auth.cookie, session, this.auth.cookieOpts(SESSION_HOURS * 3600));
     return this.continueTo(reply, '/');
   }
 }

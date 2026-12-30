@@ -4,11 +4,11 @@
 // which leads to a port of the server: for SSH from a network without IPv6, a game server, anything that is
 // not a website. The gateway asks here which port goes where (gateway-fr-mlh1 in tiu-nix-config). TCP, UDP or both.
 import { randomInt } from 'node:crypto';
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { db, audit, all, one, type Vm } from '../db.js';
 import { config } from '../config.js';
 import { pve, locateGuest, guestPath } from '../pve.js';
-import { fixedIps } from '../vms/guests.js';
+import { fixedIps, isSuspended } from '../vms/guests.js';
 import { plain } from '../common/address.js';
 import { Refusal } from '../common/errors.js';
 import type { SignedIn } from '../common/types.js';
@@ -32,6 +32,7 @@ export class PortsService {
     if (!row) throw new NotFoundException('Server not found');
     if (row.state !== 'ready' || row.remove) throw new ConflictException('This server is not ready');
     const guest = await locateGuest(row.vmid);
+    if (isSuspended(guest, row)) throw new ForbiddenException('This server is suspended');
     const address = (fixedIps(await pve.get(`${guestPath(guest)}/config`)) ?? []).find((ip) => ip?.includes(':'));
     if (!address) throw new ConflictException('This server has no public IPv6 address');
     // A port by chance, so that the one somebody just gave back does not go to the next person at once.

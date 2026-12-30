@@ -97,10 +97,11 @@ test('nothing else than an order with its words reaches the database', { skip: !
 
 test('the gateway follows only lines that lead to a server of a member', { skip: !python && 'python3 is not installed' }, () => {
   const lists = (words, lines) => spawnSync('python3', ['-I', 'machines/gateway-lists.py', ...words], { input: lines.join('\n'), encoding: 'utf8' });
-  const sites = lists(['sites', 'app.example.org', '2a0c:b641:891:1::/64'], ['blog.app.example.org 2a0c:b641:891:1::5', 'admin.app.example.org 2a0c:b641:891:205::2', 'x.other.org 2a0c:b641:891:1::6']);
+  const sites = lists(['sites', 'app.example.org', '2a0c:b641:891:1::/64'], ['blog.app.example.org 2a0c:b641:891:1::5', 'admin.app.example.org 2a0c:b641:891:205::2', 'x.other.org 2a0c:b641:891:1::6',
+    'zone.app.example.org 2a0c:b641:891:1::5%eth0', 'router.app.example.org 2a0c:b641:891:1::1']);
   assert.equal(sites.stdout, 'blog.app.example.org 2a0c:b641:891:1::5;\n');
-  assert.equal(sites.stderr.trim().split('\n').length, 2);
-  const lines = ['20001 2a0c:b641:891:1::5 22', '20002 2a0c:b641:891:1::5 53 udp', '20003 2a0c:b641:891:1::5 443 both', '19999 2a0c:b641:891:1::5 22', '20001 2a0c:b641:891:1::6 80', '20004 10.30.10.1 22', ''];
+  assert.equal(sites.stderr.trim().split('\n').length, 4);
+  const lines = ['20001 2a0c:b641:891:1::5 22', '20002 2a0c:b641:891:1::5 53 udp', '20003 2a0c:b641:891:1::5 443 both', '19999 2a0c:b641:891:1::5 22', '20001 2a0c:b641:891:1::6 80', '20004 10.30.10.1 22', '20005 2a0c:b641:891:1::5%eth0 22', '20006 2a0c:b641:891:1::1 22 both', ''];
   const ports = lists(['ports', '20000', '20999', '2a0c:b641:891:1::/64'], lines);
   assert.deepEqual(ports.stdout.match(/listen \d+;/g), ['listen 20001;', 'listen 20003;']);
   assert.equal(lists(['udp', '20000', '20999', '2a0c:b641:891:1::/64'], lines).stdout, '20002 2a0c:b641:891:1::5 53\n20003 2a0c:b641:891:1::5 443\n');

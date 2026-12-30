@@ -27,6 +27,21 @@ import './common/types.js';
 // server serves its own folder and nothing else: its pages, its scripts and styles, the fonts, the browser icons.
 const web = (panel: string) => path.join(path.dirname(fileURLToPath(import.meta.url)), 'web', panel);
 
+/**
+ * A change is asked by a page of this very address. The cookie of the session already stays home when another site
+ * asks (SameSite), but a site next door (another name under the same domain) counts as the same site for it.
+ * A program that is not a browser sends neither header, and has no session to borrow.
+ */
+function ownPagesOnly(app: FastifyInstance) {
+  app.addHook('onRequest', async (req, reply) => {
+    if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return;
+    const { 'sec-fetch-site': site, origin } = req.headers;
+    const from = (() => { try { return new URL(origin ?? '').host; } catch { return ''; } })();
+    const other = site ? site !== 'same-origin' && site !== 'none' : origin !== undefined && from !== req.headers.host;
+    if (other) return reply.code(403).send({ error: 'This request does not come from the panel.' });
+  });
+}
+
 function securityHeaders(app: FastifyInstance) {
   app.addHook('onSend', async (req, reply, payload) => {
     reply.header('X-Content-Type-Options', 'nosniff');
@@ -104,11 +119,14 @@ class Adapter extends FastifyAdapter {
 async function buildServer(name: string, module: Type, setup: (app: FastifyInstance) => Promise<void>) {
   const app = Fastify({
     logger: { base: { server: name } },
-    trustProxy: true, // run behind nginx/Caddy terminating TLS
+    // Behind nginx on this machine, which ends TLS. Only it is believed for the address of the visitor: somebody who
+    // reaches the port another way does not choose the address that the limits and the journal see.
+    trustProxy: 'loopback',
     bodyLimit: 64 * 1024,
   });
   app.setErrorHandler(errorHandler);
   securityHeaders(app);
+  ownPagesOnly(app);
   await app.register(cookie);
   await app.register(rateLimit, { global: false, keyGenerator: (req) => sender(req.ip) });
   // Public: the sign-in page shows the product name before anyone is signed in.

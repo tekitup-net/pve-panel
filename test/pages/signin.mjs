@@ -34,10 +34,10 @@ async function code(key) {
   }
 }
 // A session of the test stack signed with its key (test/support/stack.mjs), to have one that is an hour old.
-const oldSession = (id, email) => {
+const oldSession = (id, email, n) => {
   const part = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
   const now = Math.floor(Date.now() / 1000);
-  const body = `${part({ alg: 'HS256', typ: 'JWT' })}.${part({ sub: id, scope: 'customer', email, iat: now - 3600, exp: now + 3600 })}`;
+  const body = `${part({ alg: 'HS256', typ: 'JWT' })}.${part({ sub: id, scope: 'customer', email, n, iat: now - 3600, exp: now + 3600 })}`;
   return `${body}.${crypto.createHmac('sha256', 'test-secret-test-secret-test-secret').update(body).digest('base64url')}`;
 };
 
@@ -62,6 +62,8 @@ const signIn = async (pg, email, password) => {
   await pg.fill('#login-form [name=email]', email); await pg.fill('#login-form [name=password]', password); await pg.keyboard.press('Enter');
 };
 const signOut = async (pg) => { await pg.click('#logout'); await signedOut(pg); };
+// What the panel answers to the person of this page: signing out ends their sessions everywhere, the one of the test too.
+const asks = async (pg, path) => (await pg.request.get(new URL(path, pg.url()).href)).json();
 const keyOf = async (pg) => (await pg.textContent('.twofa-manual .selectable')).trim();
 const codes = (pg) => pg.locator('.recovery-grid li').allInnerTexts();
 const typeCode = async (pg, value) => { await pg.fill('.twofa [name=code]', value); await pg.keyboard.press('Enter'); };
@@ -186,7 +188,7 @@ try {
   ok('new codes: a code is asked first', await h.textContent('#prompt-text') === 'Confirm with a code to create new recovery codes. The old ones stop working.' && await h.textContent('#prompt-ok') === 'Create new codes'
     && await h.textContent('#prompt-hint') === 'The 6-digit code from your authenticator app, or a recovery code.');
   await h.click('#prompt button[value=cancel]'); await h.waitForTimeout(300);
-  ok('new codes: Cancel changes nothing', await h.locator('#security .recovery-grid').count() === 0 && (await lena.get('/api/account/2fa')).json.recoveryCodesLeft === 8);
+  ok('new codes: Cancel changes nothing', await h.locator('#security .recovery-grid').count() === 0 && (await asks(h, '/api/account/2fa')).recoveryCodesLeft === 8);
   await h.click('#security [data-codes]'); await askedFor(h, '000000'); await toasted(h, 'That code is not correct');
   ok('new codes: a wrong code is refused', await h.locator('#security .recovery-grid').count() === 0);
   await h.click('#security [data-codes]'); await askedFor(h, first[2]); await h.waitForSelector('#security .recovery-grid');
@@ -197,13 +199,13 @@ try {
   await h.click('#security [data-disable]'); await h.waitForSelector('#confirm[open]');
   ok('turning off: asked twice', await h.textContent('#confirm-text') === 'Turn off two-factor authentication? Signing in will only need your password.' && await h.textContent('#confirm-ok') === 'Continue');
   await h.click('#confirm button[value=cancel]'); await h.waitForTimeout(300);
-  ok('turning off: Cancel keeps it on', await h.locator('#prompt[open]').count() === 0 && (await lena.get('/api/account/2fa')).json.enabled === true);
+  ok('turning off: Cancel keeps it on', await h.locator('#prompt[open]').count() === 0 && (await asks(h, '/api/account/2fa')).enabled === true);
   await h.click('#security [data-disable]'); await h.click('#confirm-ok'); await h.waitForSelector('#prompt[open]');
   ok('turning off: a code is asked, on a red button', await h.textContent('#prompt-text') === 'Confirm with a code to turn off two-factor authentication.' && await h.textContent('#prompt-ok') === 'Turn off' && await h.getAttribute('#prompt-ok', 'class') === 'btn danger');
   await quiet(h); await askedFor(h, first[3]); await toasted(h, 'That code is not correct');
-  ok('turning off: an old recovery code is refused', (await lena.get('/api/account/2fa')).json.enabled === true);
+  ok('turning off: an old recovery code is refused', (await asks(h, '/api/account/2fa')).enabled === true);
   await h.click('#security [data-disable]'); await h.click('#confirm-ok'); await askedFor(h, second[0]); await toasted(h, 'Two-factor authentication is off'); await h.waitForSelector('#security [data-enable]');
-  ok('turning off: off', await text(h, '#security .twofa-title') === 'Two-factor authentication Off' && (await lena.get('/api/account/2fa')).json.enabled === false);
+  ok('turning off: off', await text(h, '#security .twofa-title') === 'Two-factor authentication Off' && (await asks(h, '/api/account/2fa')).enabled === false);
   await a.patch(`/api/admin/users/${lena.userId}`, { totpRequired: true });
   await signOut(h); await signIn(h, 'lena@epitech.example', PASSWORD); await h.waitForSelector('#login-2fa .twofa-qr svg');
   ok('required: the set-up comes before the panel', await h.textContent('#login-2fa .twofa-title') === 'Set up two-factor authentication' && await h.locator('#login-form').isHidden() && await h.locator('#app-view').isHidden()
@@ -233,14 +235,14 @@ try {
   ok('passkey: without one, nothing happens and nothing is said', await k.textContent('#login-error') === '' && await k.locator('#app-view').isHidden());
   db.exec(`UPDATE users SET totp_required = 0, totp_enabled = 0 WHERE id = ${lena.userId}`); // the password alone again
   await signIn(k, 'lena@epitech.example', PASSWORD); await k.waitForSelector('#app-view:visible');
-  await k.context().addCookies([{ name: 'panel_session', value: oldSession(lena.userId, 'lena@epitech.example'), url: local(st.customerUrl), httpOnly: true, sameSite: 'Strict' }]);
+  await k.context().addCookies([{ name: 'panel_session', value: oldSession(lena.userId, 'lena@epitech.example', db.prepare('SELECT session_no FROM users WHERE id = ?').get(lena.userId).session_no), url: local(st.customerUrl), httpOnly: true, sameSite: 'Strict' }]);
   await k.reload(); await k.waitForSelector('#app-view:visible'); await k.click('#nav-account'); await k.waitForSelector('#passkeys [data-add-passkey]:enabled');
   ok('passkey: can be added on a name', await k.locator('#passkeys .warn-text').count() === 0 && await text(k, '#passkeys .twofa-title') === 'Passkeys None');
   await k.click('#passkeys [data-add-passkey]'); await k.waitForSelector('#prompt[open]');
   ok('passkey: an old session must give the password first', await k.textContent('#prompt-text') === 'Confirm with your password to add a passkey.' && await k.getAttribute('#prompt-input', 'type') === 'password'
     && await k.textContent('#prompt-ok') === 'Continue' && await k.textContent('#prompt-hint') === 'You signed in a while ago. This makes sure it is really you.');
   await askedFor(k, 'not-the-password'); await toasted(k, 'The password is not correct');
-  ok('passkey: a wrong password adds nothing', (await lena.get('/api/account/passkeys')).json.passkeys.length === 0);
+  ok('passkey: a wrong password adds nothing', (await asks(k, '/api/account/passkeys')).passkeys.length === 0);
   await k.click('#passkeys [data-add-passkey]'); await askedFor(k, PASSWORD); await k.waitForSelector('#prompt[open] #prompt-text:text-is("Name this passkey")');
   ok('passkey: a name is proposed', await k.inputValue('#prompt-input') === 'Linux' && await k.getAttribute('#prompt-input', 'type') === 'text' && await k.textContent('#prompt-hint') === 'So you can tell your passkeys apart, e.g. "Laptop" or "YubiKey".');
   await askedFor(k, 'Laptop'); await toasted(k, 'Passkey “Laptop” added. Next time, choose “Sign in with a passkey”.'); await k.waitForSelector('#passkeys [data-passkey]');
@@ -261,7 +263,7 @@ try {
   await k.click('#passkeys [data-remove-passkey]'); await k.waitForSelector('#confirm[open]');
   ok('passkey: Remove asks first', await k.textContent('#confirm-text') === 'Remove the passkey “Work <b>laptop</b>”? You can no longer sign in with it.' && await k.textContent('#confirm-ok') === 'Remove');
   await k.click('#confirm-ok'); await toasted(k, 'Passkey removed'); await k.waitForSelector('#passkeys [data-passkey]', { state: 'detached' });
-  ok('passkey: removed', await text(k, '#passkeys .twofa-title') === 'Passkeys None' && (await lena.get('/api/account/passkeys')).json.passkeys.length === 0);
+  ok('passkey: removed', await text(k, '#passkeys .twofa-title') === 'Passkeys None' && (await asks(k, '/api/account/passkeys')).passkeys.length === 0);
 
   // The invitation link
   const mia = await invited('mia@example.com', { requireTotp: true });

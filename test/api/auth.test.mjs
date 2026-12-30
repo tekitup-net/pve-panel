@@ -83,7 +83,8 @@ test('required 2FA: set up at first sign-in, then codes; replay and reused recov
   assert.match(setup.json.qrSvg, /<svg/);
   const key = setup.json.key;
   assert.equal((await c.post('/api/auth/2fa/activate', { code: '000000' })).status, 400);
-  const activated = await c.post('/api/auth/2fa/activate', { code: totp(key) });
+  const first = totp(key); // kept: asked again later, it would be the next code when 30 seconds end in between
+  const activated = await c.post('/api/auth/2fa/activate', { code: first });
   assert.equal(activated.status, 200);
   assert.equal(activated.json.recoveryCodes.length, 10);
   assert.equal((await c.get('/api/vms')).status, 200);
@@ -92,7 +93,7 @@ test('required 2FA: set up at first sign-in, then codes; replay and reused recov
   // next sign-in: code step; the code used for activation can't be replayed
   await c.post('/api/auth/logout');
   assert.deepEqual((await c.post('/api/auth/login', { email: 'mfa@example.com', password: 'another-long-password' })).json, { twoFactor: 'verify' });
-  assert.equal((await c.post('/api/auth/2fa/verify', { code: totp(key) })).status, 401, 'replay refused');
+  assert.equal((await c.post('/api/auth/2fa/verify', { code: first })).status, 401, 'replay refused');
   assert.equal((await c.post('/api/auth/2fa/verify', { code: totp(key, 1) })).status, 200, 'next code accepted');
 
   // recovery code works exactly once

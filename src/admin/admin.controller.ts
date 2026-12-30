@@ -48,6 +48,6 @@ export class AdminController {
       SELECT a.id, a.vmid, a.action, a.detail, a.ip, a.created_at AS createdAt, u.email
       FROM audit_log a LEFT JOIN users u ON u.id = a.user_id
       ORDER BY a.id DESC LIMIT ?
-    `, Math.min(Number(limit) || 200, 500));
+    `, Math.min(Math.max(Math.trunc(Number(limit)) || 200, 1), 500)); // never below 1: SQLite reads -1 as no limit
   }
 }

@@ -23,7 +23,8 @@ for line in sys.stdin:
         words = line.split()
         address = ipaddress.ip_address(words[1])
         # Only to the servers of the students: a wrong line must not open a way to our own machines.
-        if address not in prefix:
+        # Nor to the router of their network, its first address. And no zone ("%eth0"): nginx would not start with it.
+        if address not in prefix or address == prefix[1] or getattr(address, "scope_id", None):
             raise ValueError
         if kind == "sites":
             host, _ = words

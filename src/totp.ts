@@ -105,14 +105,15 @@ function newRecoveryCodes() {
 // ---- Per-user operations ------------------------------------------------------------
 
 const getUser = (id: number) => one<User>(`
-  SELECT id, email, totp_secret, totp_pending, totp_enabled, totp_required, totp_last_step, recovery_codes
+  SELECT id, email, is_admin, totp_secret, totp_pending, totp_enabled, totp_required, totp_last_step, recovery_codes
   FROM users WHERE id = ?`, id);
 
 export function twoFactorState(userId: number) {
   const u = getUser(userId);
   return {
     enabled: !!u?.totp_enabled,
-    required: !!u?.totp_required,
+    // For an admin too when all of them must have one: or they turn it off, and the password alone sets a new one up.
+    required: !!u?.totp_required || (!!u?.is_admin && config.auth.adminTotp),
     recoveryCodesLeft: u?.recovery_codes ? JSON.parse(u.recovery_codes).length : 0,
   };
 }

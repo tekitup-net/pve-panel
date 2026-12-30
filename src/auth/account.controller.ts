@@ -3,15 +3,15 @@ import {
   BadRequestException, Body, ConflictException, Controller, Delete, ForbiddenException, Get, HttpCode, Param, Patch, Post, Req,
 } from '@nestjs/common';
 import { RouteConfig, RouteSchema } from '@nestjs/platform-fastify';
-import bcrypt from 'bcryptjs';
 import type { RegistrationResponseJSON } from '@simplewebauthn/server';
+import { config } from '../config.js';
 import { audit, one } from '../db.js';
 import * as totp from '../totp.js';
 import * as passkeys from '../passkeys.js';
 import { Refusal } from '../common/errors.js';
 import type { SignedIn } from '../common/types.js';
 import { keyBody, oneCode, perMinute } from './auth.controller.js';
-import { AuthService } from './auth.service.js';
+import { AuthService, checkCodeTries, countCode } from './auth.service.js';
 import type { NewPasskeyQuestion, PasskeyAdded, PasskeyList, RecoveryCodes, TwoFactorSetup, TwoFactorState } from './auth.types.js';
 
 // Adding a passkey needs a recent sign-in (or the password), so a stolen session
@@ -39,7 +39,7 @@ export class AccountController {
     const recent = req.user.iat && Date.now() / 1000 - req.user.iat < RECENT_SIGN_IN_S;
     if (!recent) {
       const ok = sent?.password
-        && await bcrypt.compare(sent.password, one<{ password_hash: string }>('SELECT password_hash FROM users WHERE id = ?', req.account.id)!.password_hash);
+        && await this.auth.passwordIs(sent.password, one<{ password_hash: string }>('SELECT password_hash FROM users WHERE id = ?', req.account.id)!.password_hash);
       if (!ok) {
         throw new Refusal(403, sent?.password ? 'The password is not correct' : 'Confirm with your password to add a passkey', { needPassword: true });
       }
@@ -57,7 +57,7 @@ export class AccountController {
     },
   })
   async addPasskey(@Req() req: SignedIn, @Body() sent: { key: string; response: RegistrationResponseJSON; name?: string }): Promise<PasskeyAdded> {
-    const added = await passkeys.finishRegistration(req.account, sent.key, sent.response, sent.name);
+    const added = await passkeys.finishRegistration(this.auth.scope, req.account, sent.key, sent.response, sent.name);
     audit(req, null, 'passkey_added', { name: added.name, synced: added.synced });
     return added;
   }
@@ -85,6 +85,7 @@ export class AccountController {
   @Post('2fa/setup')
   @HttpCode(200)
   setup(@Req() req: SignedIn): Promise<TwoFactorSetup> {
+    this.onTheirSite(req);
     if (totp.twoFactorState(req.account.id).enabled) throw new ConflictException('Two-factor authentication is already on');
     return totp.beginSetup(req.account.id);
   }
@@ -94,6 +95,7 @@ export class AccountController {
   @RouteConfig(perMinute(10))
   @RouteSchema(oneCode(10))
   activate(@Req() req: SignedIn, @Body() sent: { code: string }): RecoveryCodes {
+    this.onTheirSite(req);
     const codes = totp.activate(req.account.id, String(sent.code).replace(/\s/g, ''));
     if (!codes) throw new BadRequestException('That code is not correct. Enter the 6-digit code your app shows now.');
     audit(req, null, 'twofa_enabled');
@@ -107,10 +109,26 @@ export class AccountController {
   disable(@Req() req: SignedIn, @Body() sent: { code: string }) {
     const state = totp.twoFactorState(req.account.id);
     if (state.required) throw new ForbiddenException('Your provider requires two-factor authentication for your account');
-    if (!totp.verify(req.account.id, sent.code)) throw new BadRequestException('That code is not correct');
+    this.code(req.account.id, sent.code);
     totp.reset(req.account.id);
     audit(req, null, 'twofa_disabled');
     return { enabled: false };
+  }
+
+  /**
+   * The codes of an admin open the administration: where every admin must have a second factor, they are set up there,
+   * after it. Here, a session of single sign-on alone would set them up.
+   */
+  private onTheirSite(req: SignedIn) {
+    if (req.account.is_admin && config.auth.adminTotp && !this.auth.adminOnly) throw new ForbiddenException('An administrator sets this up on the administration.');
+  }
+
+  /** A code of the second factor, for something that needs it again. Wrong ones count like at the sign-in. */
+  private code(userId: number, code: string) {
+    checkCodeTries(userId);
+    const right = !!totp.verify(userId, code);
+    countCode(userId, right);
+    if (!right) throw new BadRequestException('That code is not correct');
   }
 
   @Post('2fa/recovery-codes')
@@ -118,7 +136,7 @@ export class AccountController {
   @RouteConfig(perMinute(10))
   @RouteSchema(oneCode(20))
   recoveryCodes(@Req() req: SignedIn, @Body() sent: { code: string }): RecoveryCodes {
-    if (!totp.verify(req.account.id, sent.code)) throw new BadRequestException('That code is not correct');
+    this.code(req.account.id, sent.code);
     audit(req, null, 'twofa_recovery_codes');
     return { recoveryCodes: totp.newRecoveryCodesFor(req.account.id) };
   }

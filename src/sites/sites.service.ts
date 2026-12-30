@@ -4,11 +4,11 @@
 // NAME.<SITES_DOMAIN> leads to the gateway, a machine of ours with a public IPv4 address, and the gateway
 // sends ports 80 and 443 to the IPv6 address of the server, as they come. HTTPS is not opened on the way:
 // the certificate stays on the server. The gateway asks here which name goes where (gateway-fr-mlh1 in tiu-nix-config).
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { db, audit, all, one, type Vm } from '../db.js';
 import { config } from '../config.js';
 import { pve, locateGuest, guestPath } from '../pve.js';
-import { fixedIps } from '../vms/guests.js';
+import { fixedIps, isSuspended } from '../vms/guests.js';
 import { plain } from '../common/address.js';
 import type { SignedIn } from '../common/types.js';
 import type { NewSite, Site, SiteAdded, SiteList } from './sites.types.js';
@@ -44,6 +44,7 @@ export class SitesService {
     if (row.state !== 'ready' || row.remove) throw new ConflictException('This server is not ready');
     // Where the gateway sends: the address that Proxmox gave the server, which it keeps when it is reinstalled.
     const guest = await locateGuest(row.vmid);
+    if (isSuspended(guest, row)) throw new ForbiddenException('This server is suspended');
     const address = (fixedIps(await pve.get(`${guestPath(guest)}/config`)) ?? []).find((ip) => ip?.includes(':'));
     if (!address) throw new ConflictException('This server has no public IPv6 address');
     // One statement: two requests at once cannot both pass the count, and a name is one line.
