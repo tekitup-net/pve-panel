@@ -1,6 +1,5 @@
 {
-  // The interface: Vite builds it, this file only says how TypeScript checks it. The JavaScript not migrated yet is
-  // read for its types and not checked.
+  // The interface: Vite builds it, this file only says how TypeScript checks it.
   "compilerOptions": {
     "target": "es2023",
     "lib": ["es2023", "dom", "dom.iterable"],
@@ -9,8 +8,6 @@
     "jsx": "react-jsx",
     "strict": true,
     "noEmit": true,
-    "allowJs": true,
-    "checkJs": false,
     "allowImportingTsExtensions": true,
     "types": ["vite/client", "node"],
     "skipLibCheck": true

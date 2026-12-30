@@ -4,8 +4,9 @@ import { startStack } from '../support/stack.mjs';
 export default async function globalSetup() {
   // every browser test signs in from 127.0.0.1: more than the usual 10 per minute
   const stack = await startStack({ env: { SIGNIN_RATE_LIMIT: '100' } });
-  await stack.offerTemplates();
-  const lena = await stack.customerWith('lena@example.com', { limits: {} });
+  const lena = await stack.customerWith('lena@example.com');
+  // TekitUp: the usage rules come before anything else, and these tests are not about them.
+  await lena.post('/api/rules', {});
   const admin = await stack.adminSession();
   await admin.put('/api/admin/vms/101', { userId: lena.userId, label: 'Lena web' });
 

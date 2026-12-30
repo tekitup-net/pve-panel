@@ -1,4 +1,4 @@
-// Admin: email settings, invitations, VPN devices, server actions, deleting customers.
+// Admin: email settings, invitations, server actions, deleting customers.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -63,37 +63,19 @@ test('invitation: one-time link, own password, old links die on resend', async (
   assert.equal((await c.post('/api/invite/check', { token: second })).json.valid, true);
 });
 
-let leaving;      // customer with a server, network and VPN device (deleted in the last test)
-let leavingVm;
-
-test('VPN: a device gets a config and lands on the gateway', async () => {
-  await stack.offerTemplates();
-  leaving = await stack.customerWith('leaving@example.com', { limits: {} });
-  assert.equal((await leaving.post('/api/vpn/devices', { name: 'Laptop' })).status, 409, 'needs a private network first');
-  leavingVm = (await leaving.post('/api/vms', { hostname: 'app', templateId: 9000, cores: 1, memoryMb: 1024, diskGb: 10, username: 'u', password: 'supersecret-123' })).json.vmid;
-  assert.equal((await stack.serverSettled(leaving, leavingVm)).state, 'ready');
-  const r = await leaving.post('/api/vpn/devices', { name: 'Laptop' });
-  assert.equal(r.status, 201, r.text);
-  assert.match(r.json.config, /\[Interface\][\s\S]*PrivateKey[\s\S]*\[Peer\]/);
-  await waitFor(() => /\[Peer\]/.test(stack.mock.gwFiles.get('/etc/wireguard/panel-peers.conf') ?? ''), { what: 'gateway peer' });
-});
-
-test('admin server actions: assigned servers yes, the VPN gateway never', async () => {
+test('admin server actions: assigned servers yes, the others never', async () => {
   const lena = await stack.customerWith('actions@example.com');
   await admin.put('/api/admin/vms/101', { userId: lena.userId });
   assert.equal((await admin.post('/api/admin/vms/101/power/start')).status, 200);
-  await admin.put('/api/admin/vms/150', { userId: lena.userId });
-  assert.equal((await admin.post('/api/admin/vms/150/power/stop')).status, 403);
-  assert.equal((await admin.del('/api/admin/vms/150/server')).status, 403);
-  await admin.del('/api/admin/vms/150');
+  assert.equal((await admin.post('/api/admin/vms/150/power/stop')).status, 404);
+  assert.equal((await admin.del('/api/admin/vms/150/server')).status, 404);
 });
 
-test('deleting a customer removes servers, VPN devices, the private network and the account', async () => {
+test('deleting a customer removes servers and the account', async () => {
+  const leaving = await stack.customerWith('leaving@example.com');
   await admin.put('/api/admin/vms/102', { userId: leaving.userId });
   const plan = (await admin.get(`/api/admin/users/${leaving.userId}/deletion-plan`)).json;
-  assert.deepEqual(plan.servers.map((s) => s.vmid).sort(), [102, leavingVm].sort());
-  assert.equal(plan.vpnDevices, 1);
-  assert.equal(plan.network.vnet, 'cu0001');
+  assert.deepEqual(plan.servers.map((s) => s.vmid), [102]);
 
   // TekitUp: the panel deletes no VM that provision-fr-mlh1 made. It asks for the server that an admin gave and for
   // the CI runner, and waits. With a suspended server, which provision-fr-mlh1 would refuse, nothing starts.
@@ -105,12 +87,11 @@ test('deleting a customer removes servers, VPN devices, the private network and 
   assert.equal((await admin.del(`/api/admin/users/${leaving.userId}`)).status, 202);
   await waitFor(async () => (await account()).deletionError, { what: 'deletion refused' });
   assert.match((await account()).deletionError, /Server 102 is suspended/);
-  assert.equal(stack.mock.vms.has(leavingVm), true, 'nothing is deleted when one server cannot be');
   assert.deepEqual({ ...db.prepare('SELECT remove, (SELECT state FROM runners) AS runner FROM vms WHERE vmid = 102').get() }, { remove: 0, runner: 'online' });
   db.exec('UPDATE vms SET suspended = 0 WHERE vmid = 102');
 
   assert.equal((await admin.del(`/api/admin/users/${leaving.userId}`)).status, 202);
-  await waitFor(() => db.prepare('SELECT remove FROM vms WHERE vmid = 102').get().remove === 1 && !stack.mock.vms.has(leavingVm), { timeout: 60_000, what: 'deletion asked' });
+  await waitFor(() => db.prepare('SELECT remove FROM vms WHERE vmid = 102').get().remove === 1, { timeout: 60_000, what: 'deletion asked' });
   assert.deepEqual({ ...db.prepare('SELECT state, token FROM runners').get() }, { state: 'deleting', token: null });
   assert.equal(stack.mock.vms.has(102), true, 'the panel does not delete the VM itself');
   assert.equal((await account()).deleting, true, 'the account waits for provision-fr-mlh1');
@@ -119,9 +100,6 @@ test('deleting a customer removes servers, VPN devices, the private network and 
   db.exec('PRAGMA foreign_keys = ON; DELETE FROM vms WHERE vmid = 102 AND remove; DELETE FROM runners');
   db.close();
   await waitFor(async () => !(await account()), { timeout: 60_000, what: 'customer deleted' });
-  assert.equal(stack.mock.vms.has(leavingVm), false, 'own server destroyed');
-  assert.equal(stack.mock.sdn.vnets.some((v) => v.vnet === 'cu0001'), false, 'VNet removed');
-  assert.equal(/\[Peer\]/.test(stack.mock.gwFiles.get('/etc/wireguard/panel-peers.conf') ?? ''), false, 'VPN peer removed');
   assert.equal((await leaving.get('/api/vms')).status, 401, 'session no longer valid');
   // TekitUp: the next new account gets the same number. The old session must not open it.
   const last = await stack.customerWith('last@example.com');
@@ -155,4 +133,18 @@ test('TekitUp: when provision-fr-mlh1 does not answer, the account stays with th
     await waitFor(async () => !(await account()), { what: 'customer deleted' });
     assert.equal(db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'delete_asked' AND vmid = 101").get().n, 1, 'asked once');
   } finally { db.close(); await slow.stop(); }
+});
+
+// NestJS answers 201 to a POST and 200 to the rest unless the route says otherwise.
+test('the status codes of before NestJS', async () => {
+  const tom = await stack.customerWith('codes@example.com');
+  assert.equal((await admin.put('/api/admin/settings/email', emailSettings('mail-secret'))).status, 200);
+  assert.equal((await admin.post(`/api/admin/users/${tom.userId}/invite`)).status, 200);
+  assert.equal((await admin.post('/api/admin/students', { emails: 'codes@epitech.example' })).status, 200);
+  assert.equal((await admin.put('/api/admin/vms/150', { userId: tom.userId })).status, 200);
+  assert.equal((await admin.put('/api/admin/vms/150/suspended', { suspended: false })).status, 200);
+  stack.mock.vms.get(150).status = 'stopped';
+  assert.equal((await admin.del('/api/admin/vms/150/server')).status, 202);
+  assert.equal((await admin.del('/api/admin/vms/150')).status, 204);
+  assert.equal((await admin.del('/api/admin/settings/email')).status, 204);
 });

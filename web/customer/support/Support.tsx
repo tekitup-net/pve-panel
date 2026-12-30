@@ -2,16 +2,10 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
 import type { Ticket, TicketList, TicketThread } from '../../../src/tickets/tickets.types.ts';
+import type { Server } from '../../../src/vms/vms.types.ts';
 import { get, post } from '../../shared/api.ts';
 import { Icon } from '../../shared/Icon.tsx';
-import { fail, toast } from '../../shared/ui.js';
-
-export interface Server {
-  vmid: number;
-  name: string;
-  /** Somebody else's server, shared with this person: not theirs to ask about. */
-  sharedBy?: string | null;
-}
+import { fail, toast } from '../../shared/ui.ts';
 
 export interface SupportProps {
   /** The request to show, or null for the list. */

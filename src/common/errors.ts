@@ -25,11 +25,24 @@ export function errorHandler(err: any, req: FastifyRequest, reply: FastifyReply)
   });
 }
 
+/**
+ * A refusal that is answered as it is written: { error, ...more }. For a sentence that the person must read although
+ * the code is 5xx, and for what a page reads beside the sentence to know what to show next.
+ */
+export class Refusal extends HttpException {
+  constructor(status: number, message: string, readonly more: Record<string, unknown> = {}) {
+    super(message, status);
+  }
+}
+
 /** The routes written with NestJS answer errors exactly as the others do. */
 @Catch()
 export class ErrorsFilter implements ExceptionFilter {
   catch(err: unknown, host: ArgumentsHost) {
     const http = host.switchToHttp();
+    if (err instanceof Refusal) {
+      return http.getResponse<FastifyReply>().code(err.getStatus()).send({ error: err.message, ...err.more });
+    }
     const known = err instanceof HttpException ? { statusCode: err.getStatus(), message: err.message } : err;
     return errorHandler(known, http.getRequest<FastifyRequest>(), http.getResponse<FastifyReply>());
   }

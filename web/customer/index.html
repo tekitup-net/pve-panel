@@ -9,79 +9,12 @@
   <link rel="apple-touch-icon" href="/shared/apple-touch-icon.png">
   <link rel="preload" href="../shared/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="../shared/styles.css">
-  <script type="module" src="/app.js"></script>
+  <script type="module" src="/main.tsx"></script>
 </head>
 <body>
-  <!-- Sign-in -->
-  <main id="login-view" class="login" hidden>
-    <section class="login-art" aria-hidden="true">
-      <div class="login-brand"><span data-brand-mark></span><span data-brand></span><span class="tag">Beta</span></div>
-      <svg class="login-graphic" viewBox="0 0 420 320">
-        <g class="lg-edges">
-          <path d="M210 160L90 80M210 160L330 70M210 160L350 210M210 160L200 280M210 160L70 230"/>
-          <path class="lg-dash" d="M210 160L210 30"/>
-        </g>
-        <circle class="lg-hub" cx="210" cy="160" r="30"/>
-        <circle class="lg-node run" cx="90" cy="80" r="16"/>
-        <circle class="lg-node run" cx="330" cy="70" r="16"/>
-        <circle class="lg-node" cx="350" cy="210" r="16"/>
-        <circle class="lg-node run" cx="200" cy="280" r="16"/>
-        <circle class="lg-node" cx="70" cy="230" r="16"/>
-        <rect class="lg-vpn" x="176" y="14" width="68" height="30" rx="15"/>
-      </svg>
-    </section>
-    <section class="login-panel">
-      <form id="login-form" class="login-box" novalidate>
-        <div class="login-brand small"><span data-brand-mark></span><span data-brand></span><span class="tag">Beta</span></div>
-        <h1>Sign in</h1>
-        <label>Email
-          <input name="email" type="email" autocomplete="username" required>
-        </label>
-        <label>Password
-          <input name="password" type="password" autocomplete="current-password" required>
-        </label>
-        <p id="login-error" class="form-error" role="alert"></p>
-        <button type="submit" class="btn primary wide">Sign in</button>
-      </form>
-      <div id="login-2fa" class="login-box" hidden></div>
-    </section>
-  </main>
-
-  <!-- Panel -->
-  <div id="app-view" class="shell" hidden>
-    <p id="site-notice" class="site-notice" role="status" hidden></p>
-    <aside class="sidebar">
-      <div class="side-top">
-        <div class="brand"><span data-brand-mark></span><span data-brand></span><span class="tag">Beta</span></div>
-        <button id="sidebar-toggle" class="icon-btn side-toggle" aria-label="Menu" aria-expanded="false" aria-controls="side-nav">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
-        </button>
-      </div>
-      <div id="side-nav" class="side-nav">
-        <!-- TekitUp: one line for each service. What each holds is on its page, not in the menu. -->
-        <h2 class="side-label">Services</h2>
-        <nav id="rack-actions" class="nav" aria-label="Services"></nav>
-        <div class="side-foot">
-          <nav class="side-links" aria-label="Network tools">
-            <a href="https://status.tekitup.net" target="_blank" rel="noopener">Status</a>
-            <a href="https://weathermap.tekitup.net" target="_blank" rel="noopener">Weathermap</a>
-            <a href="https://smokeping.tekitup.net" target="_blank" rel="noopener">Smokeping</a>
-            <a href="https://lg.tekitup.net" target="_blank" rel="noopener">Looking glass</a>
-          </nav>
-          <button id="nav-account" class="account-btn" title="Account and security">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 19.5c1-3.3 3.8-5 7-5s6 1.7 7 5"/></svg>
-            <span id="account-email" class="account"></span>
-          </button>
-          <button id="logout" class="link-btn">Sign out</button>
-          <button id="theme" class="link-btn"></button>
-          <button id="show-rules" class="link-btn">Usage rules</button>
-          <span id="panel-version" class="panel-version" hidden></span>
-        </div>
-      </div>
-    </aside>
-
-    <main id="detail" class="main" aria-live="polite"></main>
-  </div>
+  <!-- Drawn by App.tsx: the sign-in page (#login-view, with #signin), or the panel (#app-view: the menu
+       #rack-actions and the page #detail). The div itself takes no room. -->
+  <div id="root"></div>
 
   <div id="toasts" class="toasts" aria-live="polite"></div>
 
@@ -94,27 +27,7 @@
       </div>
     </form>
   </dialog>
-  <dialog id="restore-dialog">
-    <form method="dialog" class="limits-form">
-      <h2 class="h2" id="rs-title">Restore this backup?</h2>
-      <p id="rs-text"></p>
-      <label class="check" id="rs-first-wrap">
-        <input type="checkbox" name="backupFirst" checked>
-        <span>Back up the current state first
-          <span class="muted" id="rs-first-hint">So you can go back if the restore isn't what you wanted.</span>
-        </span>
-      </label>
-      <label class="check">
-        <input type="checkbox" name="start">
-        <span>Start the server afterwards</span>
-      </label>
-      <div class="row end">
-        <button value="cancel" class="btn ghost" formnovalidate>Cancel</button>
-        <button value="ok" class="btn danger">Restore</button>
-      </div>
-    </form>
-  </dialog>
-  <!-- TekitUp: everybody accepts this once. Change RULES in src/routes/vms.js with the text: everybody is asked again. -->
+  <!-- TekitUp: everybody accepts this once. Change RULES in src/vms/servers.service.ts with the text: everybody is asked again. -->
   <dialog id="rules">
     <form method="dialog">
       <h2 class="h2">Usage rules</h2>

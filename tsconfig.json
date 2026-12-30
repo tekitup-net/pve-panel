@@ -1,13 +1,11 @@
 {
-  // The server: TypeScript and the JavaScript not migrated yet (src/) are compiled together to dist/.
+  // The server: src/ is compiled to dist/.
   "compilerOptions": {
     "target": "es2024",
     "module": "nodenext",
     "moduleResolution": "nodenext",
     "rootDir": "src",
     "outDir": "dist",
-    "allowJs": true,
-    "checkJs": false,
     "strict": true,
     "experimentalDecorators": true,
     "emitDecoratorMetadata": true,

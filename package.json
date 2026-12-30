@@ -8,8 +8,7 @@
   "type": "module",
   "main": "dist/main.js",
   "files": [
-    "dist/",
-    "scripts/"
+    "dist/"
   ],
   "repository": {
     "type": "git",
@@ -27,10 +26,10 @@
     "dev": "npm run build && node --disable-warning=ExperimentalWarning dist/main.js",
     "dev:customer": "vite web/customer",
     "dev:admin": "vite web/admin",
-    "user:create": "node --disable-warning=ExperimentalWarning scripts/create-user.js",
-    "vm:assign": "node --disable-warning=ExperimentalWarning scripts/assign-vm.js",
-    "user:reset-2fa": "node --disable-warning=ExperimentalWarning scripts/reset-2fa.js",
-    "db:backup": "node --disable-warning=ExperimentalWarning scripts/backup-db.js",
+    "user:create": "node --disable-warning=ExperimentalWarning dist/scripts/create-user.js",
+    "vm:assign": "node --disable-warning=ExperimentalWarning dist/scripts/assign-vm.js",
+    "user:reset-2fa": "node --disable-warning=ExperimentalWarning dist/scripts/reset-2fa.js",
+    "db:backup": "node --disable-warning=ExperimentalWarning dist/scripts/backup-db.js",
     "test": "node --disable-warning=ExperimentalWarning --test --test-reporter=spec \"test/unit/**/*.test.mjs\" \"test/api/**/*.test.mjs\"",
     "test:unit": "node --disable-warning=ExperimentalWarning --test --test-reporter=spec \"test/unit/**/*.test.mjs\"",
     "test:api": "node --disable-warning=ExperimentalWarning --test --test-reporter=spec \"test/api/**/*.test.mjs\"",

@@ -13,7 +13,7 @@ const SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect w
 
 before(async () => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pve-panel-branding-'));
-  stack = await startStack({ env: { SETUP_CHECK_HOURS: '0', BRANDING_DIR: dir, PANEL_NAME: 'Acme Cloud' } });
+  stack = await startStack({ env: { BRANDING_DIR: dir, PANEL_NAME: 'Acme Cloud' } });
 });
 after(async () => {
   await stack?.stop();

@@ -17,8 +17,6 @@ for (const mode of ['light', 'dark']) {
     await customer.request.post(`${C()}/api/auth/login`, { data: { email: 'lena@example.com', password: 'another-long-password' } });
     const visitor = await (await browser.newContext({ colorScheme: mode })).newPage();
 
-    // the Backups tab is measured too
-    await admin.request.put(`${A()}/api/admin/settings/backups`, { data: { enabled: true, storage: 'pbs' } });
     const problems = [];
     const check = async (page, scheme, where) => {
       for (const p of await page.evaluate(audit)) problems.push(`${scheme}/${mode} ${where}: “${p.text}” ${p.ratio}:1 (needs ${p.need}:1)`);
@@ -38,29 +36,19 @@ for (const mode of ['light', 'dark']) {
         await expect(customer.locator('.server-row').first()).toBeVisible();
         await check(customer, scheme, 'overview');
         await customer.locator('.server-row[data-vmid="101"]').click();
-        await expect(customer.locator('.specs')).toBeVisible();
+        await expect(customer.locator('.specs').first()).toBeVisible();
         await check(customer, scheme, 'server page');
-
-        await customer.locator('[data-tab=backups]').click();
-        await expect(customer.locator('#backup-schedule')).toBeVisible();
-        await check(customer, scheme, 'backups');
 
         await customer.locator('#nav-account').click();
         await expect(customer.locator('.security-card').first()).toBeVisible();
         await check(customer, scheme, 'account');
-        await customer.locator('#new-server').click();
-        await expect(customer.locator('#create-form')).toBeVisible();
-        await customer.locator('#create-form [name=hostname]').fill('contrast-check');
-        await check(customer, scheme, 'new server form');
 
         await admin.goto(A());
         await expect(admin.locator('#vm-rows tr').first()).toBeVisible();
         await check(admin, scheme, 'admin servers');
-        for (const [tab, ready] of [['users', 'tr[data-user]'], ['settings', '#email-form'], ['account', '.security-card'], ['setup', '.check-item'], ['about', '.about']]) {
+        for (const [tab, ready] of [['users', 'tr[data-user]'], ['settings', '#email-form'], ['account', '.security-card'], ['about', '.about']]) {
           await admin.locator(`[data-admin-tab=${tab}]`).click();
           await expect(admin.locator(ready).first()).toBeVisible();
-          // every "How to fix" open, so its text and commands are measured too
-          if (tab === 'setup') await admin.evaluate(() => document.querySelectorAll('.check-fix').forEach((d) => { d.open = true; }));
           await check(admin, scheme, `admin ${tab}`);
         }
       }

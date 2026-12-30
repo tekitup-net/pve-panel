@@ -102,6 +102,8 @@ async function startMailCapture() {
       }).catch(cb);
     },
   });
+  // A panel stopped while it sends a mail resets its connection: that is the end of a test, not a failure of it.
+  server.on('error', () => {});
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   return { port: server.server.address().port, messages, close: () => new Promise((r) => server.close(r)) };
 }
@@ -129,15 +131,9 @@ export async function startStack({ env = {}, mail = false } = {}) {
     PORT: String(port),
     ADMIN_HOST: '127.0.0.1',
     ADMIN_PORT: String(adminPort),
-    CUSTOMER_NETWORKS: 'true',
-    VPN_ENABLED: 'true',
-    VPN_GATEWAY_VMID: '150',
-    VPN_ENDPOINT: 'vpn.example.com:51820',
-    TAILSCALE_ENABLED: 'true',
     INITIAL_ADMIN_EMAIL: ADMIN.email,
     INITIAL_ADMIN_PASSWORD: ADMIN.password,
     UPDATE_CHECK: 'false',
-    AGENT_UNRESPONSIVE_SECONDS: '15',
     ...env,
   };
   const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'dist/main.js'], {
@@ -176,43 +172,16 @@ export async function startStack({ env = {}, mail = false } = {}) {
       return s;
     },
 
-    /** Creates a customer (optionally with self-service limits) and returns a signed-in session. */
-    async customerWith(email, { password = 'another-long-password', limits = null } = {}) {
+    /** Creates a customer and returns a signed-in session. */
+    async customerWith(email, { password = 'another-long-password' } = {}) {
       const a = await stack.adminSession();
       const r = await a.post('/api/admin/users', { email, password });
       if (r.status !== 201) throw new Error(`creating ${email} failed: ${r.status} ${r.text}`);
-      if (limits) {
-        await a.patch(`/api/admin/users/${r.json.id}`, {
-          canCreate: true, maxServers: 5, maxCores: 16, maxMemoryMb: 32768, maxDiskGb: 400, ...limits,
-        });
-      }
       const s = stack.customer();
       const l = await s.post('/api/auth/login', { email, password });
       if (l.status !== 200) throw new Error(`sign-in ${email} failed: ${l.status} ${l.text}`);
       s.userId = r.json.id;
       return s;
-    },
-
-    /** Offers the mock's templates (Debian 9000, Windows 9100). */
-    async offerTemplates() {
-      const a = await stack.adminSession();
-      await a.put('/api/admin/templates/9000', { label: 'Debian 12' });
-      await a.put('/api/admin/templates/9100', { label: 'Windows Server 2022', setup: 'windows' });
-    },
-
-    /** Waits until the guest agent in a (mock) VM answers. */
-    async agentReady(vmid, timeout = 20_000) {
-      return waitFor(async () => (await fetch(`${mock.url}/api2/json/nodes/pve1/qemu/${vmid}/agent/ping`, {
-        method: 'POST', headers: { authorization: 'PVEAPIToken=panel@pve!panel=x' },
-      })).ok, { timeout, interval: 400, what: `guest agent of ${vmid}` });
-    },
-
-    /** Waits until a server of this customer leaves the "creating" state. */
-    async serverSettled(session, vmid, timeout = 90_000) {
-      return waitFor(async () => {
-        const v = (await session.get('/api/vms')).json?.find((x) => x.vmid === vmid);
-        return v && v.state !== 'creating' ? v : null;
-      }, { timeout, interval: 500, what: `server ${vmid} to finish` });
     },
 
     async stop() {

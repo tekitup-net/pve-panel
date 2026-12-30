@@ -34,7 +34,6 @@ COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --no-audit --no-fund && npm cache clean --force
 
 COPY --from=build /app/dist ./dist
-COPY scripts ./scripts
 COPY docs ./docs
 
 # Runs as the unprivileged "node" user; the database lives in a volume

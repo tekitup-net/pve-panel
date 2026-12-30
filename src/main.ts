@@ -15,21 +15,9 @@ import { config } from './config.js';
 import { db } from './db.js';
 import { bootstrapAdmin } from './bootstrap.js';
 import { versionInfo, updateStatus } from './version.js';
-import { startExpiryScheduler } from './expiry.js';
 import { currentScheme } from './appearance.js';
-import { startUpdateTracker } from './winupdate.js';
-import { startSetupCheckScheduler } from './setupcheck.js';
-import { startBackupScheduler } from './backups.js';
-import authPlugin from './auth.js';
-import vmRoutes from './routes/vms.js';
-import runnerRoutes from './routes/runners.js';
-import siteRoutes from './routes/sites.js';
-import portRoutes from './routes/ports.js';
-import consoleRoutes from './routes/console.js';
-import vpnRoutes from './routes/vpn.js';
-import { syncOnStartup } from './vpn.js';
-import { reapplyIsolation, syncVnetAliases } from './network.js';
-import adminRoutes from './routes/admin.js';
+import sessions from './auth/sessions.js';
+import consoleRoutes from './console/console.js';
 import { AdminModule, CustomerModule } from './app.module.js';
 import { ErrorsFilter, errorHandler } from './common/errors.js';
 import { ServerLogger } from './common/logger.js';
@@ -110,8 +98,8 @@ class Adapter extends FastifyAdapter {
 }
 
 /**
- * One server: the routes not migrated yet (`setup`, plain Fastify plugins of src/routes/) and, on the same Fastify
- * instance, those of a NestJS module. A part of the API moves from the first to the second one module at a time.
+ * One server: what `setup` registers as plain Fastify plugins (the session, the console, the files of the pages) and,
+ * on the same Fastify instance, the routes of a NestJS module.
  */
 async function buildServer(name: string, module: Type, setup: (app: FastifyInstance) => Promise<void>) {
   const app = Fastify({
@@ -149,13 +137,8 @@ async function buildServer(name: string, module: Type, setup: (app: FastifyInsta
 // Contains no admin routes at all.
 const customer = await buildServer('customer', CustomerModule, async (app) => {
   await app.register(websocket, { options: { maxPayload: 16 * 1024 * 1024 } });
-  await app.register(authPlugin, { scope: 'customer' });
-  await app.register(vmRoutes);
-  await app.register(runnerRoutes); // TekitUp
-  await app.register(siteRoutes); // TekitUp
-  await app.register(portRoutes); // TekitUp
+  await app.register(sessions, { scope: 'customer' });
   await app.register(consoleRoutes);
-  await app.register(vpnRoutes);
 
   await app.register(fastifyStatic, { root: web('customer') });
   if (fs.existsSync(brandingDir)) await brandingFiles(app);
@@ -163,8 +146,7 @@ const customer = await buildServer('customer', CustomerModule, async (app) => {
 
 // ---- Admin interface --------------------------------------------------------
 const admin = await buildServer('admin', AdminModule, async (app) => {
-  await app.register(authPlugin, { scope: 'admin' });
-  await app.register(adminRoutes);
+  await app.register(sessions, { scope: 'admin' });
 
   await app.register(fastifyStatic, { root: web('admin') });
   if (fs.existsSync(brandingDir)) await brandingFiles(app);
@@ -172,10 +154,6 @@ const admin = await buildServer('admin', AdminModule, async (app) => {
 
 admin.log.info(`pve-panel ${versionInfo.version}${versionInfo.commit ? ` (${versionInfo.commit.slice(0, 7)})` : ''}, Node ${process.version}`);
 bootstrapAdmin(admin.log);
-startExpiryScheduler(admin.log);
-startUpdateTracker(admin.log);
-startSetupCheckScheduler(admin.log);
-startBackupScheduler(admin.log);
 
 await customer.nest.listen(config.port, config.host);
 await admin.nest.listen(config.adminPort, config.adminHost);
@@ -183,12 +161,6 @@ await admin.nest.listen(config.adminPort, config.adminHost);
 setTimeout(() => updateStatus().then((u) => {
   if (u.updateAvailable && u.latest) admin.log.warn(`A newer version is available: ${u.latest.version} (${u.latest.url})`);
 }), 15_000).unref();
-
-// Make sure the VPN gateway matches the database (e.g. after it was rebuilt),
-// and every customer server carries the current isolation rules.
-syncOnStartup(admin.log);
-reapplyIsolation(admin.log).catch((err: Error) => admin.log.warn(`Isolation check failed: ${err.message}`));
-syncVnetAliases(admin.log).catch((err: Error) => admin.log.warn(`VNet aliases not updated: ${err.message}`));
 
 // Secure cookies are dropped by browsers on plain http (except localhost).
 for (const [portal, url] of Object.entries<string>(config.oidc.enabled ? config.oidc.publicUrl : {})) {

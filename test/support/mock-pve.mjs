@@ -430,6 +430,8 @@ export async function startMockPve({ port = 0 } = {}) {
     { const [, name, what] = rest.match(/^\/snapshot\/([^/]+)\/(config|rollback)$/) ?? []; const v = vms.get(vmid);
       if (what === 'config') return send(res, v.snapCfg?.[name] ?? null, v.snapCfg?.[name] ? 200 : 500);
       if (what === 'rollback') return send(res, task('qmrollback', vmid, 300, () => { v.cfg = { ...v.snapCfg[name] }; })); }
+    { const [, name] = (req.method === 'DELETE' && rest.match(/^\/snapshot\/([^/]+)$/)) || []; const v = vms.get(vmid);
+      if (name) return send(res, task('qmdelsnapshot', vmid, 300, () => { v.snaps = (v.snaps ?? []).filter((s) => s.name !== name); })); }
     if (rest === '/termproxy') return send(res, {port:5901, ticket:'PVEVNC:abc', user:'panel@pve!panel'});
     if (rest === '/vncproxy') return send(res, {port:5900, ticket:'PVEVNC:abc'});
     send(res, null, 501);

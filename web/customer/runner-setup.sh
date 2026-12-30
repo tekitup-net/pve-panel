@@ -1,5 +1,5 @@
 #!/bin/sh
-# TekitUp: what the VM of a CI runner runs at its first start, as root, on Debian. See src/routes/runners.js.
+# TekitUp: what the VM of a CI runner runs at its first start, as root, on Debian. See src/runners/runners.service.ts.
 # cloud-init starts it (runner-vendor.yaml of provision-fr-mlh1):  curl -fsS6 $PANEL/runner-setup.sh | PANEL=$PANEL sh
 # The panel knows this VM by its IPv6 address: so every request goes over IPv6 (-6).
 set -u

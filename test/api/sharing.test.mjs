@@ -50,7 +50,7 @@ test('only the owner shares, and the other one can use the server but not erase 
   for (const [method, url, body] of [
     ['post', '/system', { system: 'debian-13' }], ['get', '/snapshots'], ['post', '/snapshots', { name: 'mine' }],
     ['post', '/snapshots/mine/rollback'], ['del', '/snapshots/mine'], ['post', '/members', { email: 'eve@example.com' }],
-    ['post', '/reinstall', { templateId: 9000 }], ['post', '/resize', { cores: 4 }], ['get', '/backups'], ['get', '/tailscale'],
+    ['post', '/resize', { cores: 4 }],
     ['del', ''], ['del', '/members/eve%40example.com'],
   ]) {
     assert.equal((await tom[method](`/api/vms/101${url}`, body)).status, 404, `${method} ${url}`);

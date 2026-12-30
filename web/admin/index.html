@@ -9,36 +9,11 @@
   <link rel="apple-touch-icon" href="/shared/apple-touch-icon.png">
   <link rel="preload" href="../shared/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="../shared/styles.css">
-  <script type="module" src="/main.js"></script>
+  <script type="module" src="/main.tsx"></script>
 </head>
 <body class="admin-page">
-  <main id="login-view" class="login admin-login" hidden>
-    <form id="login-form" class="login-box" novalidate>
-      <div class="login-brand" style="color:var(--ink)"><span data-brand-mark></span><span data-brand></span></div>
-      <h1>Administration</h1>
-      <label>Email
-        <input name="email" type="email" autocomplete="username" required>
-      </label>
-      <label>Password
-        <input name="password" type="password" autocomplete="current-password" required>
-      </label>
-      <p id="login-error" class="form-error" role="alert"></p>
-      <button type="submit" class="btn primary">Sign in</button>
-    </form>
-    <div id="login-2fa" class="login-box" hidden></div>
-  </main>
-
-  <div id="app-view" class="shell admin-shell" hidden>
-    <header class="topbar">
-      <span class="brand"><span data-brand-mark></span><span data-brand></span></span>
-      <span class="admin-badge">Administration</span>
-      <button id="version-badge" class="version-badge" hidden title="About this version"></button>
-      <span class="spacer"></span>
-      <span id="account-email" class="muted"></span>
-      <button id="logout" class="btn ghost">Sign out</button>
-    </header>
-    <main id="admin-view" class="admin"></main>
-  </div>
+  <!-- Drawn by App.tsx: the sign-in (#login-view) and the administration (#app-view). The box itself takes no place in the layout. -->
+  <div id="root"></div>
 
   <div id="toasts" class="toasts" aria-live="polite"></div>
 
@@ -62,131 +37,6 @@
       <div class="row end">
         <button value="cancel" class="btn ghost" formnovalidate>Cancel</button>
         <button value="ok" id="prompt-ok" class="btn primary">Save</button>
-      </div>
-    </form>
-  </dialog>
-
-  <dialog id="limits">
-    <form method="dialog" id="limits-form" class="limits-form">
-      <h2 id="limits-title" class="h2"></h2>
-      <h3 class="small-head">Quota</h3>
-      <p class="muted small">For all their servers together. They choose the size of each one in the panel. A smaller quota
-        changes nothing to the servers they have. We make at most 5 servers for a person, of 16 cores, 64 GB and 500 GB of disk each.</p>
-      <div class="grid-3">
-        <label>CPU cores <input name="maxCores" type="number" min="0" max="10000" required></label>
-        <label>Memory (GB) <input name="maxMemoryGb" type="number" min="0" step="0.5" required></label>
-        <label>Disk (GB) <input name="maxDiskGb" type="number" min="0" required></label>
-      </div>
-      <p id="limits-usage" class="muted small"></p>
-      <h3 class="small-head">Self-service</h3>
-      <label class="check">
-        <input type="checkbox" name="canCreate">
-        <span>Can use the offered templates
-          <span class="muted">Not needed for the servers we make. The panel then creates and deletes servers itself, from the offered templates, within this quota.</span>
-        </span>
-      </label>
-      <label id="lim-servers">Servers <input name="maxServers" type="number" min="0" max="1000" required></label>
-      <label>CI runners <input name="maxRunners" type="number" min="0" max="20" required>
-        <span class="hint">0: the service is closed for this person. Each runner is a machine of 2 cores and 4 GB, outside this quota.</span></label>
-      <h3 class="small-head">Backups</h3>
-      <label>Backups per server <input name="maxBackups" type="number" min="0" max="100" placeholder="Default from Settings">
-        <span class="hint">Empty: the default under Settings, Backups. 0: no backups for this customer.</span></label>
-      <h3 class="small-head">Expiry</h3>
-      <div class="grid-2">
-        <label>Servers expire
-          <select name="expiryMode">
-            <option value="">Never</option>
-            <option value="after_creation">After a number of days</option>
-            <option value="fixed_date">On a date</option>
-          </select>
-        </label>
-        <label id="lim-exp-days">Days after creation <input name="expiryDays" type="number" min="1" max="3650"></label>
-        <label id="lim-exp-date">End date <input name="expiryDate" type="date"></label>
-      </div>
-      <label class="check" id="lim-exp-extend">
-        <input type="checkbox" name="expirySelfExtend">
-        <span>Customer may extend each server once
-          <span class="muted">By the number of days set under Settings, Server expiry.</span>
-        </span>
-      </label>
-      <div class="row end">
-        <button value="cancel" class="btn ghost" formnovalidate>Cancel</button>
-        <button value="ok" class="btn primary">Save</button>
-      </div>
-    </form>
-  </dialog>
-  <dialog id="expiry-dialog">
-    <form method="dialog" id="expiry-form" class="limits-form">
-      <h2 id="ex-title" class="h2"></h2>
-      <p id="ex-state" class="muted"></p>
-      <label>Expires on <input name="date" type="date"></label>
-      <div class="row">
-        <button value="plus7" class="btn" formnovalidate>+7 days</button>
-        <button value="plus30" class="btn" formnovalidate>+30 days</button>
-        <button value="remove" class="btn danger" id="ex-remove" formnovalidate>No expiry</button>
-      </div>
-      <div class="row end">
-        <button value="cancel" class="btn ghost" formnovalidate>Cancel</button>
-        <button value="ok" class="btn primary">Save date</button>
-      </div>
-    </form>
-  </dialog>
-  <dialog id="delete-user">
-    <form method="dialog" id="delete-user-form" class="limits-form">
-      <h2 id="du-title" class="h2"></h2>
-      <div id="du-plan"></div>
-      <label class="check" id="du-keep-wrap">
-        <input type="checkbox" name="keepAssigned">
-        <span>Keep the servers you assigned
-          <span class="muted">They are only unassigned and keep running. Servers the customer created are always deleted.</span>
-        </span>
-      </label>
-      <label class="check" id="du-keepnet-wrap">
-        <input type="checkbox" name="keepNetwork">
-        <span>Keep the private network
-          <span class="muted">The VNet stays in Proxmox for the servers listed above. You can remove it later in
-            Proxmox (Datacenter, SDN) once nothing uses it.</span>
-        </span>
-      </label>
-      <label>Type the customer's email to confirm
-        <input name="confirm" autocomplete="off" spellcheck="false">
-      </label>
-      <div class="row end">
-        <button value="cancel" class="btn ghost" formnovalidate>Cancel</button>
-        <button value="ok" id="du-ok" class="btn danger" disabled>Delete customer</button>
-      </div>
-    </form>
-  </dialog>
-  <dialog id="twofa-admin">
-    <form method="dialog" id="twofa-admin-form" class="limits-form">
-      <h2 id="ta-title" class="h2"></h2>
-      <h3 class="small-head">Two-factor authentication</h3>
-      <p id="ta-state"></p>
-      <label class="check">
-        <input type="checkbox" name="required">
-        <span>Require two-factor authentication
-          <span class="muted">If it isn't set up yet, the user has to set it up at the next sign-in before doing anything else.</span>
-        </span>
-      </label>
-      <div id="ta-passkey-box" class="reset-box">
-        <p class="small muted">Has <strong id="ta-passkey-count"></strong>. If a device was lost, remove them; the
-          user then signs in another way and can add new passkeys.</p>
-        <button type="button" class="btn" id="ta-remove-passkeys">Remove all passkeys</button>
-      </div>
-      <div id="ta-sso-box" class="reset-box">
-        <p class="small muted">Linked to single sign-on (<span id="ta-sso-issuer" class="mono"></span>). Unlink if the
-          person's identity at the provider changed; the next sign-on links again by verified email.</p>
-        <button type="button" class="btn" id="ta-unlink">Unlink single sign-on</button>
-      </div>
-      <div id="ta-reset-box" class="reset-box">
-        <p class="small muted">Lost phone and recovery codes? Resetting removes two-factor authentication from the
-          account. If it's required, the user sets it up again at the next sign-in. Only do this after
-          confirming who is asking.</p>
-        <button type="button" class="btn danger" id="ta-reset">Reset two-factor authentication</button>
-      </div>
-      <div class="row end">
-        <button value="cancel" class="btn ghost" formnovalidate>Cancel</button>
-        <button value="ok" class="btn primary">Save</button>
       </div>
     </form>
   </dialog>

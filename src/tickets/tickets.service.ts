@@ -4,8 +4,7 @@
 // administration. Each side gets an email when the other wrote, if email is set up. A request is open or closed, and
 // writing in a closed one opens it again. No attachments, no categories, no answers by email.
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import type { SQLInputValue } from 'node:sqlite';
-import { db, audit } from '../db.js';
+import { db, audit, one, all } from '../db.js';
 import { config } from '../config.js';
 import { emailConfigured, sendMail, ticketMessage } from '../mail.js';
 import type { SignedIn } from '../common/types.js';
@@ -27,8 +26,6 @@ interface Written { id: number; user_id: number; subject: string; vmid: number |
 /** A row of the table tickets. */
 interface Row extends Written { state: Ticket['state'] }
 
-const one = <T>(sql: string, ...values: SQLInputValue[]) => db.prepare(sql).get(...values) as T | undefined;
-const all = <T>(sql: string, ...values: SQLInputValue[]) => db.prepare(sql).all(...values) as T[];
 const shape = <T extends Ticket>(t: Listed<T>) => ({ ...t, answered: !!t.answered, unread: !!t.unread }) as T;
 const message = <T extends { staff: number }>(m: T) => ({ ...m, staff: !!m.staff });
 const missing = () => new NotFoundException('Request not found');

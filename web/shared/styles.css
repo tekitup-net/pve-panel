@@ -117,6 +117,8 @@
    ========================================================================= */
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
+/* React draws in this box: the pages take their height from the body, as before. */
+#root { display: contents; }
 body {
   background: var(--bg);
   color: var(--ink);
@@ -261,6 +263,8 @@ label { display: grid; gap: 6px; font-weight: 600; font-size: 14px; }
 .login-graphic circle, .login-graphic rect { transform-box: fill-box; transform-origin: center; }
 
 .login-panel { display: grid; place-items: center; padding: 32px 24px; }
+/* The sign-in keeps its place when the panel shows: the layout does not see its box. */
+#signin { display: contents; }
 .login-box { width: min(380px, 100%); display: grid; gap: 18px; }
 .login-box h1 { font-size: 30px; font-weight: 700; letter-spacing: -0.02em; margin: 0 0 4px; }
 
@@ -365,63 +369,8 @@ img.brand-logo { width: auto; max-width: 180px; object-fit: contain; }
 .side-links a:hover { color: var(--ink); text-decoration: underline; }
 .side-foot #theme, .side-foot #show-rules { flex-basis: 100%; text-align: left; padding-left: 6px; }
 
-/* =========================================================================
-   Overview: the network map
-   ========================================================================= */
-.map-card {
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--r-lg);
-  padding: 10px clamp(8px, 2vw, 24px) 16px;
-  background-image: radial-gradient(circle, color-mix(in srgb, var(--line) 70%, transparent) 1px, transparent 1.2px);
-  background-size: 22px 22px;
-}
-.netmap { display: block; width: 100%; height: auto; font-family: var(--sans); overflow: visible; }
-.map-note { margin: 4px auto 0; text-align: center; font-size: 13px; color: var(--muted); max-width: 64ch; }
-
-.netmap .edge { stroke: var(--line); stroke-width: 1.6; }
-.netmap .edge-running { stroke: color-mix(in srgb, var(--run) 55%, var(--line)); stroke-width: 2; }
-.netmap .edge-stopped { stroke-dasharray: 3 5; }
-.netmap .edge-busy { stroke: color-mix(in srgb, var(--warn) 70%, var(--line)); stroke-dasharray: 5 5; }
-.netmap .edge-failed { stroke: color-mix(in srgb, var(--danger) 60%, var(--line)); stroke-dasharray: 5 5; }
-.netmap .edge-vpn { stroke: var(--signal); stroke-dasharray: 2 6; stroke-width: 2; stroke-linecap: round; }
-
-.netmap .hub rect { fill: var(--ink); }
-.netmap .hub-name { fill: var(--surface); font-size: 14px; font-weight: 700; }
-.netmap .hub-sub { fill: color-mix(in srgb, var(--surface) 72%, var(--ink)); font-size: 12.5px; font-family: var(--mono); }
-
-.netmap .map-node { cursor: pointer; outline: none; }
-.netmap .map-node .disc { fill: var(--surface); stroke: var(--line); stroke-width: 1.5; }
-.netmap .map-node .halo { fill: transparent; stroke: transparent; stroke-width: 2; }
-.netmap .map-node .glyph { color: var(--ink); }
-.netmap .map-node .dot { fill: var(--idle); stroke: var(--surface); stroke-width: 2.5; }
-.netmap .node-running .disc { stroke: color-mix(in srgb, var(--run) 60%, var(--line)); }
-.netmap .node-running .dot { fill: var(--run); }
-.netmap .node-busy .dot { fill: var(--warn); }
-.netmap .node-failed .dot { fill: var(--danger); }
-.netmap .node-name { fill: var(--ink); font-size: 13px; font-weight: 600; }
-.netmap .node-more { cursor: default; }
-.netmap .node-more .node-name { fill: var(--muted); }
-.netmap .map-node:hover .halo,
-.netmap .map-node:focus-visible .halo { fill: color-mix(in srgb, var(--signal) 10%, transparent); stroke: var(--signal); }
-.netmap .map-node:focus-visible .disc { stroke: var(--signal); }
-
-.netmap .node-vpn .disc { fill: var(--surface); stroke: var(--signal); stroke-width: 1.5; }
-.netmap .node-vpn .glyph { color: var(--signal); }
-.netmap .vpn-name { fill: var(--ink); font-size: 13px; font-weight: 700; }
-.netmap .vpn-sub { fill: var(--muted); font-size: 11.5px; }
-.netmap .node-vpn:hover .disc,
-.netmap .node-vpn:focus-visible .disc { fill: color-mix(in srgb, var(--signal) 10%, var(--surface)); stroke-width: 2; }
-
-/* The one orchestrated moment: the map draws itself in once per session */
-.netmap.animate .edge { animation: fade .5s ease-out both; }
-.netmap.animate .hub { animation: pop .45s ease-out both; }
-.netmap.animate .map-node { animation: pop .45s ease-out both; animation-delay: calc(0.25s + var(--i, 0) * 70ms); }
-.netmap .hub, .netmap .map-node { transform-box: fill-box; transform-origin: center; }
 @keyframes pop { from { opacity: 0; transform: scale(.7); } to { opacity: 1; transform: none; } }
-@keyframes fade { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) {
-  .netmap.animate .edge, .netmap.animate .hub, .netmap.animate .map-node,
   .login-graphic .lg-node, .login-graphic .lg-vpn { animation: none; }
   .spinner { animation-duration: 3s; }
 }
@@ -559,36 +508,11 @@ img.brand-logo { width: auto; max-width: 180px; object-fit: contain; }
 .choice .muted { font-size: 13px; }
 .choice:has(input:checked) { border-color: var(--signal); box-shadow: inset 0 0 0 1px var(--signal); background: color-mix(in srgb, var(--signal) 5%, var(--surface)); }
 .choice:has(input:disabled) { opacity: 0.5; cursor: not-allowed; }
-.fixed-user { display: grid; gap: 6px; align-content: start; }
-.fixed-user .label { font-weight: 600; font-size: 14px; }
-.fixed-user .mono { padding: 10px 0; }
 
-/* =========================================================================
-   VPN
-   ========================================================================= */
+/* A field with its button on one line (administration: the test email) */
 .vpn-form { display: flex; gap: 12px; align-items: end; max-width: 540px; }
 .vpn-form label { flex: 1; }
-.new-device {
-  margin: 8px 0 8px; padding: 20px 22px; border-radius: var(--r-lg); max-width: 880px;
-  border: 1px solid color-mix(in srgb, var(--run) 40%, var(--line));
-  background: color-mix(in srgb, var(--run) 6%, var(--surface));
-}
-.new-device h2 { font-size: 18px; margin: 0 0 8px; }
-.new-device p { margin: 0 0 14px; max-width: 70ch; }
-.nd-grid { display: grid; grid-template-columns: 200px 1fr; gap: 22px; align-items: start; }
-.qr { background: #fff; padding: 10px; border-radius: var(--r-md); border: 1px solid var(--line); line-height: 0; }
-.qr svg { width: 100%; height: auto; }
-.steps { margin: 0 0 16px; padding-left: 20px; display: grid; gap: 8px; }
-.new-device details { margin-top: 14px; }
-.new-device summary { cursor: pointer; color: var(--muted); font-size: 14px; }
-.conf { font-family: var(--mono); font-size: 12px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-sm); padding: 12px 14px; overflow-x: auto; }
 
-/* Tailscale (Remote access tab) */
-.ts { max-width: 760px; }
-.ts-lede { margin: -4px 0 18px; max-width: 64ch; }
-.ts-form { display: grid; gap: 16px; }
-.ts-howto { margin: 16px 0; max-width: 64ch; }
-.ts .specs { margin-bottom: 16px; }
 .notice.warn {
   border-color: color-mix(in srgb, var(--warn) 45%, var(--line));
   background: color-mix(in srgb, var(--warn) 9%, var(--surface));
@@ -597,7 +521,7 @@ img.brand-logo { width: auto; max-width: 180px; object-fit: contain; }
 .notice.warn p { margin: 0; }
 
 /* =========================================================================
-   Tables (VPN devices, admin)
+   Tables
    ========================================================================= */
 .table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); }
 .table { width: 100%; border-collapse: collapse; font-size: 14px; }
@@ -754,19 +678,6 @@ dialog#twofa-admin { max-width: min(540px, calc(100vw - 32px)); }
 .inline-check { display: inline-flex; gap: 6px; align-items: center; font-weight: 400; }
 .inline-check input { width: auto; }
 
-/* Windows updates */
-.updates { max-width: 760px; display: grid; gap: 14px; }
-.updates .h2 { margin: 0; }
-.updates-lede { margin: -6px 0 0; max-width: 64ch; }
-.update-form { display: grid; gap: 14px; }
-.update-bar { height: 8px; border-radius: 4px; background: var(--surface-2); border: 1px solid var(--line); overflow: hidden; }
-.update-bar span { display: block; height: 100%; background: var(--signal); transition: width .4s; }
-.update-restart, .update-last { display: grid; gap: 8px; margin: 0; }
-.update-restart { grid-template-columns: 1fr auto; align-items: center; }
-.update-restart p, .update-last p { margin: 0; }
-.update-list { margin: 8px 0 0; padding-left: 18px; display: grid; gap: 4px; font-size: 14px; }
-.update-details summary { cursor: pointer; color: var(--muted); font-size: 14px; }
-
 /* Appearance: scheme tiles */
 .scheme-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
 .scheme-tile {
@@ -791,10 +702,6 @@ dialog#twofa-admin { max-width: min(540px, calc(100vw - 32px)); }
 .side-foot #logout { flex: none; }
 .panel-version { flex-basis: 100%; font: 400 11.5px var(--mono); color: var(--side-muted); opacity: 0.75; padding: 2px 6px 0; }
 .about-panel { margin-top: 16px; }
-.reinstall-notice { margin: 0 0 20px; }
-.expiry-banner { display: flex; gap: 14px; align-items: center; justify-content: space-between; flex-wrap: wrap; margin: 4px 0 16px; }
-.expiry-banner p { flex: 1; min-width: 260px; margin: 0; }
-.expiry-banner p .icon { display: inline-block; vertical-align: -3px; margin-right: 4px; }
 .tag.warn { color: color-mix(in srgb, var(--warn) 50%, var(--ink)); border-color: color-mix(in srgb, var(--warn) 45%, var(--line));
   background: color-mix(in srgb, var(--warn) 10%, var(--surface)); }
 .size-pending { display: flex; gap: 14px; align-items: center; justify-content: space-between; flex-wrap: wrap; margin: 14px 0 0; }
@@ -902,16 +809,15 @@ label { font-weight: 600; }
 .meter > i, .load:nth-child(2) .meter > i { border-radius: 99px; background: color-mix(in srgb, var(--ink) 62%, var(--surface)); }
 
 /* Sheets: one family. White on the paper, edged by the ring, no drawn border */
-.specs, .chart, .rows, .table-wrap, .snap-list, .security-card, .check-list, .schedule-form,
-.create-form fieldset, .map-card, .login-box, .choice, .scheme-tile {
+.specs, .chart, .rows, .table-wrap, .snap-list, .security-card, .check-list,
+.create-form fieldset, .login-box, .choice, .scheme-tile {
   border-color: transparent; box-shadow: var(--shadow-1); border-radius: var(--r-lg);
 }
-.map-card { border-radius: var(--r-xl); }
 .specs { background: var(--line); }
 .rows li + li, .snap-list li + li { border-top-color: var(--line); }
 /* The legend sits inside the sheet (there is no border for it to break) */
 .create-form legend { float: left; width: 100%; padding: 0; margin: 0 0 2px; font-weight: 600; font-size: 17px; letter-spacing: -0.02em; }
-.empty h2, .new-device h2, .danger-zone h2 { font-weight: 600; }
+.empty h2, .danger-zone h2 { font-weight: 600; }
 
 /* Facts with a quiet icon tile (no colour: the action colour is for actions) */
 .specs > div { position: relative; padding: 16px 18px 16px 64px; min-height: 76px; }
@@ -988,10 +894,6 @@ label { font-weight: 600; }
 .server-row:hover { background: color-mix(in srgb, var(--ink) 3%, var(--surface)); }
 .row-name { font-weight: 600; }
 
-/* Network map: a sheet with a faint dot grid */
-.map-card { background-image: radial-gradient(circle, color-mix(in srgb, var(--ink) 12%, transparent) 1px, transparent 1.2px); }
-.netmap .hub-name, .netmap .vpn-name { font-weight: 600; }
-
 /* Charts */
 .chart { padding: 16px 18px 12px; }
 .chart h3 { font-size: 13.5px; color: var(--muted); font-weight: 500; }
@@ -1013,7 +915,7 @@ label { font-weight: 600; }
 .icon-btn.act { border-radius: var(--r-sm); }
 .icon-btn.act:hover:not(:disabled) { border-color: transparent; background: var(--side-hover); }
 
-/* Choices (templates, sizes): sheets; the chosen one is washed in the action colour */
+/* Choices (systems, forges): sheets; the chosen one is washed in the action colour */
 .choice { align-items: center; transition: box-shadow .15s, background-color .15s; }
 .choice:hover:not(:has(input:disabled)) { box-shadow: var(--shadow-2); }
 .choice:has(input:checked) { background: var(--tint); box-shadow: 0 0 0 1px color-mix(in srgb, var(--signal) 55%, transparent), var(--ramp); }
@@ -1023,9 +925,9 @@ label { font-weight: 600; }
 .choices { grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); }
 
 /* Inner boxes: tinted sheets, no outline */
-.cmd, .recovery-grid, .selectable, .conf { border-color: transparent; background: var(--surface-2); }
+.cmd, .recovery-grid, .selectable { border-color: transparent; background: var(--surface-2); }
 .passkey-list li { border-color: var(--line); }
-.qr, .twofa-qr { border-color: var(--line); }
+.twofa-qr { border-color: var(--line); }
 
 /* Admin: the top bar is part of the paper */
 .topbar { background: var(--bg); color: var(--ink); box-shadow: inset 0 -1px 0 var(--line); }
@@ -1115,16 +1017,12 @@ dialog::backdrop { background: color-mix(in srgb, #0b151b 42%, transparent); bac
   .login-art { display: none; }
   .login-brand.small { display: flex; }
   .snap-form, .user-form, .grid-2, .grid-3 { grid-template-columns: 1fr; }
-  .nd-grid { grid-template-columns: 1fr; }
-  .qr { max-width: 220px; }
   .specs.cols-3, .specs.cols-2 { grid-template-columns: 1fr; }
   .specs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   /* an odd fact before the full-width one takes the whole row (no empty cell) */
   .specs:not(.cols-3) > div:nth-child(odd):nth-last-child(2):has(+ .wide) { grid-column: 1 / -1; }
   .specs > div:nth-child(odd):last-child { grid-column: 1 / -1; }
   .shell { background: var(--bg); }
-  .map-card { overflow-x: auto; }
-  .netmap { min-width: 600px; }
 }
 
 /* =========================================================================
@@ -1144,71 +1042,12 @@ dialog::backdrop { background: color-mix(in srgb, #0b151b 42%, transparent); bac
   :root[data-scheme="graphite"] { --bg: #0b151b; --signal: #2fd3bd; --chart-b: #c4a7ff; }
 }
 
-/* ---- Setup check (admin) ------------------------------------------------------------ */
+/* ---- The numbers on the tabs (admin) ------------------------------------------------ */
 .tab-count {
   display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px;
   border-radius: 10px; font-size: 12px; font-weight: 700;
   background: color-mix(in srgb, var(--danger) 12%, var(--surface)); color: color-mix(in srgb, var(--danger) 70%, var(--ink));
 }
-.setup-check { max-width: 980px; }
-.setup-head { margin-top: 0; align-items: flex-start; }
-.setup-verdict { margin: 0; font-size: 18px; font-weight: 700; }
-.setup-verdict.bad { color: var(--danger); }
-.setup-verdict.meh { color: color-mix(in srgb, var(--warn) 50%, var(--ink)); }
-.setup-verdict.good { color: color-mix(in srgb, var(--run) 55%, var(--ink)); }
-.setup-options { gap: 22px; flex-wrap: wrap; margin: 6px 0 8px; }
-.setup-options .check { margin: 0; }
-.check-group { margin-top: 22px; }
-.check-group-title { font-size: 15px; font-weight: 700; color: var(--ink); margin: 0 0 10px; }
-.check-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); }
-.check-item { display: grid; grid-template-columns: 26px 1fr; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
-.check-item:last-child { border-bottom: 0; }
-.check-item.status-error { background: color-mix(in srgb, var(--danger) 5%, var(--surface)); }
-.check-item.status-warn { background: color-mix(in srgb, var(--warn) 7%, var(--surface)); }
-.check-mark {
-  width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center;
-  font: 700 13px var(--sans); margin-top: 1px;
-}
-.status-ok .check-mark { background: color-mix(in srgb, var(--run) 16%, var(--surface)); color: color-mix(in srgb, var(--run) 55%, var(--ink)); }
-.status-warn .check-mark { background: color-mix(in srgb, var(--warn) 22%, var(--surface)); color: color-mix(in srgb, var(--warn) 45%, var(--ink)); }
-.status-error .check-mark { background: color-mix(in srgb, var(--danger) 16%, var(--surface)); color: color-mix(in srgb, var(--danger) 70%, var(--ink)); }
-.status-info .check-mark { background: color-mix(in srgb, var(--signal) 13%, var(--surface)); color: color-mix(in srgb, var(--signal) 70%, var(--ink)); font-style: italic; font-family: Georgia, serif; }
-.status-skipped .check-mark { background: var(--surface-2); color: var(--muted); border: 1px dashed var(--line); }
-.check-body { min-width: 0; }
-.check-title { margin: 0; font-weight: 600; }
-.check-detail { margin: 3px 0 0; color: var(--muted); font-size: 14px; overflow-wrap: anywhere; }
-.check-fix { margin-top: 8px; font-size: 14px; }
-.check-fix summary { cursor: pointer; font-weight: 600; color: var(--signal); width: max-content; }
-.check-fix[open] summary { margin-bottom: 6px; }
-.check-fix p { margin: 0 0 8px; }
-.cmd {
-  display: flex; align-items: center; gap: 8px; margin: 0 0 6px; padding: 6px 6px 6px 12px;
-  background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--r-md);
-}
-.cmd code { flex: 1; font-family: var(--mono); font-size: 13px; color: var(--ink); overflow-wrap: anywhere; user-select: all; }
-.cmd .cmd-copy { padding: 4px 10px; font-size: 12px; flex: none; }
-
-/* ---- Backups (customer) ----------------------------------------------------------- */
-.backups { max-width: 900px; }
-.backups-head { margin-top: 0; align-items: flex-start; }
-.backups-head p { margin: 4px 0 0; }
-.backup-progress { margin: 0 0 18px; }
-.backup-progress p { margin: 0; }
-.backup-progress p + p { margin-top: 6px; }
-.backup-list .tag { margin-left: 6px; vertical-align: 1px; }
-.schedule-form { display: grid; gap: 10px; padding: 18px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); }
-.schedule-form .small-head { margin: 0; }
-.schedule-form p { margin: 0; }
-.schedule-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; align-items: end; }
-.schedule-grid [hidden] { display: none; }
-.file-crumbs { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 6px; font-size: 14px; }
-.file-list li { gap: 10px; }
-.file-icon { color: var(--muted); display: inline-flex; }
-.file-name { font-weight: 600; overflow-wrap: anywhere; }
-.file-list .btn { padding: 7px 10px; font-size: 13px; }
-.schedule-grid :is(select, input, .btn) { height: 46px; box-sizing: border-box; }
-.file-list a.btn, .backup-list a.btn { text-decoration: none; }
-.choice-tag { font-weight: 600; margin-left: 4px; vertical-align: 1px; }
 
 .share-form { max-width: 520px; margin: 16px 0; }
 .members { list-style: none; max-width: 520px; margin: 16px 0; padding: 0; }

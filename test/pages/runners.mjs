@@ -82,6 +82,12 @@ try {
   ok('deletion: asked to provision, the line stays', db.prepare("SELECT COUNT(*) n FROM runners WHERE state = 'deleting' AND token IS NULL").get().n === 1);
   db.exec("DELETE FROM runners WHERE state = 'deleting'");
   await h.waitForSelector('#runner-form'); ok('deleted: the line goes and the form returns', await h.locator('#runner-list tbody tr').count() === 1);
+  // With room for one more, the form is new again after a start: the first forge, and nothing typed.
+  db.exec('UPDATE users SET max_runners = 3'); await h.click('label:has([name=forge][value=gitlab])');
+  await h.fill('#runner-form [name=url]', 'https://gitlab.com'); await h.fill('#runner-form [name=token]', 'glrt-0123456789abcdef');
+  await h.click('#runner-form button'); await h.waitForSelector('#runner-list tr:nth-child(2)');
+  ok('started with room left: the form is new again', await h.isChecked('[name=forge][value=github]') && await h.textContent('#runner-url-label') === 'Repository' && await h.inputValue('#runner-form [name=url]') === '');
+  db.exec("DELETE FROM runners WHERE forge = 'gitlab'; UPDATE users SET max_runners = 2"); await h.waitForFunction(() => document.querySelectorAll('#runner-list tbody tr').length === 1);
   ok('script of the VM: served without a session', (await fetch(st.customerUrl + '/runner-setup.sh')).status === 200);
 
   await ad.locator('tr:has-text("lena@epitech.example") [data-delete-user]').click(); await ad.waitForSelector('#delete-user[open]');
@@ -96,5 +102,9 @@ try {
   const d = await open(st.customerUrl, 'lena@epitech.example', 'another-long-password', 'dark');
   await d.waitForSelector('#nav-runners'); await d.click('#nav-runners'); await d.waitForSelector('#runner-form'); await shot(d, 'runners-dark');
   ok('dark theme: the page opens', true);
+  // Signed out with the page open: it stops asking the API, or each refusal would start the sign-in page again.
+  let asked = 0; d.on('request', (r) => { if (r.url().endsWith('/api/runners')) asked += 1; });
+  await d.click('#logout'); await d.waitForSelector('#login-form [name=email]:visible'); asked = 0; await d.waitForTimeout(6000);
+  ok('signed out: the page asks nothing more', asked === 0, `${asked} requests`);
   ok('no error', !errs.length, errs.join());
 } catch (e) { console.log('FAIL ', e.message.slice(0, 700)); process.exitCode = 1; } finally { await b.close(); db.close(); await st.stop(); }

@@ -27,9 +27,7 @@ test("another customer's server answers 404 everywhere, like a server that doesn
     ['get', '/api/vms/101/snapshots'],
     ['post', '/api/vms/101/snapshots', { name: 'x' }],
     ['post', '/api/vms/101/console'],
-    ['get', '/api/vms/101/tailscale'],
     ['post', '/api/vms/101/resize', { cores: 4 }],
-    ['post', '/api/vms/101/reinstall', { templateId: 9000 }],
   ];
   for (const [m, p, b] of probes) {
     const r = await tom[m](p, b);
@@ -46,9 +44,8 @@ test('the owner can control the server and take snapshots', async () => {
   await waitFor(async () => (await lena.get('/api/vms/101/snapshots')).json?.some((s) => s.name === 'before_update'), { what: 'snapshot' });
 });
 
-test('the panel itself never reinstalls or resizes a server assigned by the admin', async () => {
+test('the panel itself never resizes a server', async () => {
   const before = JSON.stringify(stack.mock.vms.get(101).cfg);
-  assert.equal((await lena.post('/api/vms/101/reinstall', { templateId: 9000, username: 'ops', password: 'a-long-password-1' })).status, 403);
   // TekitUp: only noted for provision-fr-mlh1, see quota.test.mjs.
   assert.deepEqual((await lena.post('/api/vms/101/resize', { cores: 4 })).json, { asked: true });
   assert.equal(JSON.stringify(stack.mock.vms.get(101).cfg), before);
