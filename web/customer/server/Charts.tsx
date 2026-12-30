@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 import type { UsagePoint } from '../../../src/vms/detail.types.ts';
 import { get } from '../../shared/api.ts';
+import { lang, t } from '../../shared/lang.ts';
 import { bytes, fail } from '../../shared/ui.ts';
 
 export type Timeframe = 'hour' | 'day' | 'week' | 'month';
@@ -31,8 +32,8 @@ function roundMax(highest: number) {
  */
 function drawCharts(el: HTMLElement, points: UsagePoint[], charts: Chart[], longRange: boolean) {
   const W = 300, H = 100, end = points.length - 1;
-  if (end < 1) { el.innerHTML = '<p class="muted">No data yet.</p>'; return; }
-  const at = (i: number, full?: boolean) => new Date(points[i].time * 1000).toLocaleString('en-GB', full || longRange
+  if (end < 1) { el.innerHTML = `<p class="muted">${t('No data yet.')}</p>`; return; }
+  const at = (i: number, full?: boolean) => new Date(points[i].time * 1000).toLocaleString(lang === 'fr' ? 'fr-FR' : 'en-GB', full || longRange
     ? { day: 'numeric', month: 'short', ...(full && { hour: '2-digit', minute: '2-digit' }) } : { hour: '2-digit', minute: '2-digit' });
   const latest = (key: Series) => points.findLast((p) => p[key] != null)?.[key];
   const color = (i: number) => `var(--chart-${'ab'[i]})`;
@@ -59,11 +60,11 @@ function drawCharts(el: HTMLElement, points: UsagePoint[], charts: Chart[], long
     const now = series.map(([name, key]) => `${name} ${unit(latest(key))}`).join(', ');
     return `
       <figure class="chart">
-        <h3>${title} ${series.length === 1 ? `<span>${unit(latest(series[0][1]))}${title === 'Memory' ? ` of ${bytes(max)}` : ''}</span>` : `<span class="legend">${
+        <h3>${title} ${series.length === 1 ? `<span>${unit(latest(series[0][1]))}${title === t('Memory') ? ` ${t('of {size}', { size: bytes(max) })}` : ''}</span>` : `<span class="legend">${
           series.map(([name, key], i) => `<span><i style="background:${color(i)}"></i>${name} <b>${unit(latest(key))}</b></span>`).join('')}</span>`}</h3>
         <div class="plot">
           <div class="plot-y" aria-hidden="true"><span>${unit(max)}</span><span>${unit(max / 2)}</span><span>0</span></div>
-          <div class="plot-area" tabindex="0" role="img" aria-label="${title}. Now: ${now}">
+          <div class="plot-area" tabindex="0" role="img" aria-label="${title}. ${t('Now: {values}', { values: now })}">
             <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${lines}</svg>
             <div class="plot-cursor" hidden></div>
             <div class="plot-tip" role="status" hidden></div>
@@ -128,12 +129,12 @@ export function Charts({ vmid, timeframe, maxmem, fresh }: { vmid: number; timef
 
   useEffect(() => {
     if (!el.current) return;
-    if (!points) { el.current.innerHTML = '<p class="muted">Loading graphs…</p>'; return; }
+    if (!points) { el.current.innerHTML = `<p class="muted">${t('Loading graphs…')}</p>`; return; }
     drawCharts(el.current, points, [
-      { title: 'CPU', unit: cpu, series: [['Used', 'cpu']], max: [0.1, 0.25, 0.5].find((m) => points.every((p) => (p.cpu ?? 0) <= m)) ?? 1 },
-      { title: 'Memory', unit: bytes, series: [['Used', 'mem']], max: maxmem || points.findLast((p) => p.maxmem)?.maxmem || 1 },
-      { title: 'Network', unit: rate, series: [['Incoming', 'netin'], ['Outgoing', 'netout']] },
-      { title: 'Disk', unit: rate, series: [['Read', 'diskread'], ['Written', 'diskwrite']] },
+      { title: 'CPU', unit: cpu, series: [[t('Used'), 'cpu']], max: [0.1, 0.25, 0.5].find((m) => points.every((p) => (p.cpu ?? 0) <= m)) ?? 1 },
+      { title: t('Memory'), unit: bytes, series: [[t('Used'), 'mem']], max: maxmem || points.findLast((p) => p.maxmem)?.maxmem || 1 },
+      { title: t('Network'), unit: rate, series: [[t('Incoming'), 'netin'], [t('Outgoing'), 'netout']] },
+      { title: t('Disk'), unit: rate, series: [[t('Read'), 'diskread'], [t('Written'), 'diskwrite']] },
     ], timeframe === 'week' || timeframe === 'month');
   }, [points, maxmem, timeframe]);
 

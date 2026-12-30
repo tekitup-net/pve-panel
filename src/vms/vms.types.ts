@@ -79,6 +79,8 @@ export interface Account {
   notice: string;
   rulesAccepted: boolean;
   panelVersion: string | null;
+  /** The language the person read the panel in last ('en', 'fr'), for our emails. null: not known yet. */
+  lang: string | null;
 }
 
 /** POST /api/system: the system and the size of one more server. */

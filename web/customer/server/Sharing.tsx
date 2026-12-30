@@ -3,6 +3,7 @@ import type { FormEvent } from 'react';
 import type { ServerDetail, ServerLink } from '../../../src/vms/detail.types.ts';
 import { post } from '../../shared/api.ts';
 import { api, confirmAction, fail } from '../../shared/ui.ts';
+import { rich, t } from '../../shared/lang.ts';
 
 interface Props {
   vm: ServerDetail;
@@ -15,10 +16,10 @@ interface Props {
 }
 
 const LINK_TEXT: Record<ServerLink['state'], string> = {
-  asked: 'waiting for its owner to accept',
-  received: 'wants to connect',
-  opening: 'opening, this takes about a minute',
-  open: 'connected',
+  asked: t('waiting for its owner to accept'),
+  received: t('wants to connect'),
+  opening: t('opening, this takes about a minute'),
+  open: t('connected'),
 };
 
 export function Sharing({ vm, me, reload, home }: Props) {
@@ -26,7 +27,7 @@ export function Sharing({ vm, me, reload, home }: Props) {
 
   const unshare = async (email: string) => {
     const leaving = !!vm.sharedBy;
-    if (!(await confirmAction(leaving ? 'Leave this server? Only its owner can share it with you again.' : `Stop sharing with ${email}? The SSH keys they added stay on the server.`, leaving ? 'Leave' : 'Remove'))) return;
+    if (!(await confirmAction(leaving ? t('Leave this server? Only its owner can share it with you again.') : t('Stop sharing with {email}? The SSH keys they added stay on the server.', { email }), leaving ? t('Leave') : t('Remove')))) return;
     try {
       await api(`/api/vms/${vmid}/members/${encodeURIComponent(email)}`, { method: 'DELETE' });
       await (leaving ? home() : reload());
@@ -35,9 +36,9 @@ export function Sharing({ vm, me, reload, home }: Props) {
   if (vm.sharedBy) {
     return (
       <>
-        <h2>Sharing</h2>
-        <p>{vm.sharedBy} shares this server with you. You can start it, stop it and use its console.</p>
-        <button className="btn danger" data-unshare={me} onClick={() => unshare(me)}>Leave this server</button>
+        <h2>{t('Sharing')}</h2>
+        <p>{t('{owner} shares this server with you. You can start it, stop it and use its console.', { owner: vm.sharedBy })}</p>
+        <button className="btn danger" data-unshare={me} onClick={() => unshare(me)}>{t('Leave this server')}</button>
       </>
     );
   }
@@ -61,11 +62,11 @@ export function Sharing({ vm, me, reload, home }: Props) {
     change(() => post(`/api/vms/${vmid}/links`, { vmid: other }), e.currentTarget);
   };
   const accept = async (other: number) => {
-    if (await confirmAction(`Connect to server ${other}? It will reach every port of this server.`, 'Accept')) change(() => post(`/api/vms/${vmid}/links`, { vmid: other }));
+    if (await confirmAction(t('Connect to server {vmid}? It will reach every port of this server.', { vmid: other }), t('Accept'))) change(() => post(`/api/vms/${vmid}/links`, { vmid: other }));
   };
   const disconnect = async (link: ServerLink) => {
     const asked = link.state === 'asked' || link.state === 'received';
-    if (asked || await confirmAction(`Disconnect from server ${link.vmid}? Its owner would have to accept again.`, 'Disconnect')) {
+    if (asked || await confirmAction(t('Disconnect from server {vmid}? Its owner would have to accept again.', { vmid: link.vmid }), t('Disconnect'))) {
       change(() => api(`/api/vms/${vmid}/links/${link.vmid}`, { method: 'DELETE' }));
     }
   };
@@ -74,38 +75,38 @@ export function Sharing({ vm, me, reload, home }: Props) {
   const links = vm.links ?? [];
   return (
     <>
-      <h2>Sharing</h2>
-      <p>They sign in to the panel and can start, stop and use this server. Only you can reinstall or share it.</p>
+      <h2>{t('Sharing')}</h2>
+      <p>{t('They sign in to the panel and can start, stop and use this server. Only you can reinstall or share it.')}</p>
       <form className="with-button share-form" id="share-form" onSubmit={share}>
-        <input type="email" name="email" required maxLength={254} placeholder="first.last@epitech.eu" aria-label="Email address" />
-        <button className="btn primary">Share</button>
+        <input type="email" name="email" required maxLength={254} placeholder="first.last@epitech.eu" aria-label={t('Email address')} />
+        <button className="btn primary">{t('Share')}</button>
       </form>
       {members.length ? (
         <ul className="members">
-          {members.map((email) => <li key={email}><span>{email}</span><button className="btn" data-unshare={email} onClick={() => unshare(email)}>Remove</button></li>)}
+          {members.map((email) => <li key={email}><span>{email}</span><button className="btn" data-unshare={email} onClick={() => unshare(email)}>{t('Remove')}</button></li>)}
         </ul>
-      ) : <p className="muted">Not shared with anybody.</p>}
+      ) : <p className="muted">{t('Not shared with anybody.')}</p>}
       <section className="links">
-        <h2>Connected servers</h2>
-        <p>Type the number of another server to connect the two over IPv6. Its owner must accept, and sees your email. This server is number <strong>{vmid}</strong>.</p>
+        <h2>{t('Connected servers')}</h2>
+        <p>{rich('Type the number of another server to connect the two over IPv6. Its owner must accept, and sees your email. This server is number <b>{vmid}</b>.', { b: (s) => <strong>{s}</strong> }, { vmid })}</p>
         <form className="with-button share-form" id="link-form" onSubmit={connect}>
-          <input type="number" name="vmid" required min="100" placeholder="1042" aria-label="Number of the other server" />
-          <button className="btn primary">Connect</button>
+          <input type="number" name="vmid" required min="100" placeholder="1042" aria-label={t('Number of the other server')} />
+          <button className="btn primary">{t('Connect')}</button>
         </form>
         <div id="link-list">
           {links.length ? (
             <ul className="members">
               {links.map((l) => (
                 <li key={l.vmid}>
-                  <span><strong>Server {l.vmid}</strong>{l.owner ? ` (${l.owner === me ? 'yours' : l.owner})` : ''}: {LINK_TEXT[l.state]}</span>
+                  <span><strong>{t('Server {vmid}', { vmid: l.vmid })}</strong>{l.owner ? ` (${l.owner === me ? t('yours') : l.owner})` : ''}{t(': ')}{LINK_TEXT[l.state]}</span>
                   <span className="row">
-                    {l.state === 'received' && <button className="btn primary" data-link={l.vmid} onClick={() => accept(l.vmid)}>Accept</button>}
-                    <button className="btn" data-unlink={l.vmid} onClick={() => disconnect(l)}>{l.state === 'asked' ? 'Cancel' : l.state === 'received' ? 'Refuse' : 'Disconnect'}</button>
+                    {l.state === 'received' && <button className="btn primary" data-link={l.vmid} onClick={() => accept(l.vmid)}>{t('Accept')}</button>}
+                    <button className="btn" data-unlink={l.vmid} onClick={() => disconnect(l)}>{l.state === 'asked' ? t('Cancel') : l.state === 'received' ? t('Refuse') : t('Disconnect')}</button>
                   </span>
                 </li>
               ))}
             </ul>
-          ) : <p className="muted">Not connected to any server.</p>}
+          ) : <p className="muted">{t('Not connected to any server.')}</p>}
         </div>
       </section>
     </>

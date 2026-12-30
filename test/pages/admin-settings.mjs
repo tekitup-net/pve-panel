@@ -54,6 +54,7 @@ try {
   await cu.screenshot({ path: `${out}/settings-notice-customer.png` });
   await tab('about'); await ad.waitForSelector('.about'); await tab('settings'); await ad.waitForSelector('#notice-form');
   ok('notice: still there when the tab opens again', await ad.inputValue('#notice-form textarea') === 'Maintenance on 4 January <b>at 14:00</b>.' && await text(`${card('Message for customers')} h2 .pill`) === 'Shown');
+  ok('notice: no email is set up yet, so nothing offers to send one', await ad.locator('#notice-form [name=email]').count() === 0);
   await ad.fill('#notice-form textarea', ''); await ad.click('#notice-form button'); await toasted('The message is gone.');
   ok('notice: emptied, it is gone', await text(`${card('Message for customers')} h2 .pill`) === 'None' && await ad.locator(`${card('Message for customers')} .pill.pill-running`).count() === 0 && setting('notice').text === '');
   await cu.waitForSelector('#site-notice', { state: 'hidden' }); ok('notice: gone for the customer too', await cu.textContent('#site-notice') === '');
@@ -139,6 +140,22 @@ try {
   await fill({ fromName: 'TekitUp' }); await save(); await toasted('Email settings saved'); await ad.waitForFunction(() => document.querySelector('#email-test [name=to]').value.includes('@'));
   await ad.click('#email-test button'); await toasted(`Test email sent to ${ADMIN.email}`); await waitFor(() => st.smtp.messages.length === 3, { what: 'the third test mail' });
   ok('email: saved with the password left empty, the stored one is kept', /^"?TekitUp"? <panel@example\.com>$/.test(st.smtp.messages[2].from) && !!setting('email').password, st.smtp.messages[2].from);
+  // ---- The message for customers by email too, now that the panel can send one
+  await ad.waitForSelector('#notice-form [name=email]');
+  ok('notice by email: the box is there once email is set up, and waits for a message', await ad.locator('#notice-form [name=email]').isDisabled());
+  await ad.fill('#notice-form textarea', 'Maintenance on 4 January at 14:00.'); await ad.check('#notice-form [name=email]'); await shot('settings-notice-email');
+  const noticePuts = puts('notice');
+  await ad.click('#notice-form button'); await ad.waitForSelector('#confirm[open]');
+  ok('notice by email: asked once more before it leaves', await ad.textContent('#confirm-text') === 'Send this message by email to every customer?' && await ad.textContent('#confirm-ok') === 'Send');
+  await ad.click('#confirm [value=cancel]'); await ad.waitForFunction(() => !document.querySelector('#confirm').open);
+  ok('notice by email: Cancel sends nothing and shows nothing', puts('notice') === noticePuts && setting('notice').text === '' && st.smtp.messages.length === 3);
+  await ad.click('#notice-form button'); await ad.waitForSelector('#confirm[open]'); await ad.click('#confirm-ok');
+  await toasted('Shown, and sent by email to 2 people.'); await waitFor(() => st.smtp.messages.length === 5, { what: 'the message by email' });
+  ok('notice by email: every account gets it, and the box is empty for the next change', st.smtp.messages.slice(3).map((m) => m.to).sort().join() === `${ADMIN.email},lena@epitech.example`
+    && st.smtp.messages[3].subject === '[TekitUp] Maintenance on 4 January at 14:00.' && !(await ad.isChecked('#notice-form [name=email]')) && setting('notice').text === 'Maintenance on 4 January at 14:00.');
+  await ad.fill('#notice-form textarea', ''); await ad.click('#notice-form button'); await toasted('The message is gone.');
+  ok('notice by email: emptying the message sends nothing', st.smtp.messages.length === 5);
+
   await ad.check('#email-form [name=clearPassword]'); await save(); await toasted('Email settings saved'); await ad.waitForSelector('#email-form [name=clearPassword]', { state: 'detached' });
   ok('email: the stored password can be removed', await ad.getAttribute('#email-form [name=password]', 'placeholder') === '' && !setting('email').password && await pill() === 'Configured');
   await ad.click('[data-email-remove]'); await ad.waitForSelector('#confirm[open]');
@@ -152,7 +169,7 @@ try {
   await tab('activity'); await ad.waitForSelector('#audit-rows tr');
   const lines = (await ad.locator('#audit-rows tr').allInnerTexts()).map((t) => t.replace(/\s+/g, ' ').trim());
   const count = (what) => lines.filter((l) => l.includes(`${ADMIN.email} ${what}`)).length;
-  ok('activity: each change with who made it, and only the tests that left', count('Changed the message for customers') === 2 && count('Changed the color scheme') === 1 && count('Changed email settings') === 4
+  ok('activity: each change with who made it, and only the tests that left', count('Changed the message for customers') === 4 && count('Changed the message for customers sent by email to 2 people') === 1 && count('Changed the color scheme') === 1 && count('Changed email settings') === 4
     && count('Sent test email') === 3 && count('Removed email settings') === 1, lines.filter((l) => /message for customers|color scheme|mail/i.test(l)).join(' | '));
 
   const dark = await signIn(st.adminUrl, ADMIN.email, ADMIN.password, 'dark');

@@ -1,4 +1,5 @@
 // Helpers shared by the customer panel and the admin interface.
+import { fromServer, lang, t } from './lang.ts';
 
 /** An element that the page holds for sure: its HTML file has it. */
 export const $ = <E extends Element = HTMLElement>(selector: string, root: ParentNode = document) => root.querySelector<E>(selector)!;
@@ -28,7 +29,7 @@ export async function api(path: string, { method = 'GET', body }: { method?: str
     throw new SignedOut();
   }
   const data = res.status === 204 ? null : await res.json().catch(() => null);
-  if (!res.ok) throw new Error(data?.error || `Request failed (${res.status})`);
+  if (!res.ok) throw new Error(data?.error ? fromServer(data.error) : t('Request failed ({status})', { status: res.status }));
   return data;
 }
 
@@ -75,7 +76,7 @@ function setupPrompt() {
 }
 
 export function promptText(text: string, {
-  value = '', hint = '', okLabel = 'Save', minLength = 0, pattern = null as string | null, danger = false, type = 'text',
+  value = '', hint = '', okLabel = t('Save'), minLength = 0, pattern = null as string | null, danger = false, type = 'text',
 } = {}) {
   setupPrompt();
   const dialog = $<HTMLDialogElement>('#prompt');
@@ -114,7 +115,7 @@ export function generatePassword(length = 16) {
 
 export const bytes = (n: number | null | undefined) => {
   if (n == null) return '–';
-  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  const units = lang === 'fr' ? ['o', 'Ko', 'Mo', 'Go', 'To'] : ['B', 'KB', 'MB', 'GB', 'TB'];
   let i = 0;
   while (n >= 1024 && i < units.length - 1) { n /= 1024; i++; }
   return `${n.toFixed(n < 10 && i > 0 ? 1 : 0)} ${units[i]}`;
@@ -123,5 +124,5 @@ export const pct = (x: number | null | undefined) => `${Math.round((x ?? 0) * 10
 export const duration = (s: number | null | undefined) => {
   if (!s) return '–';
   const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
-  return d ? `${d}d ${h}h` : h ? `${h}h ${m}m` : `${m}m`;
+  return d ? t('{d}d {h}h', { d, h }) : h ? t('{h}h {m}m', { h, m }) : t('{m}m', { m });
 };

@@ -3,6 +3,7 @@
 import { type FormEvent, useEffect, useState } from 'react';
 import type { Invitation as Check, InvitationAccepted } from '../../../src/auth/auth.types.ts';
 import { post } from '../api.ts';
+import { rich, t } from '../lang.ts';
 
 export interface InvitationProps {
   token: string;
@@ -19,16 +20,16 @@ export function Invitation({ token, onAccepted, onToSignIn }: InvitationProps) {
     post<Check>('/api/invite/check', { token }).then(setCheck, () => setCheck({ valid: false, reason: 'invalid' }));
   }, [token]);
 
-  if (!check) return <p className="muted">Checking your invitation…</p>;
+  if (!check) return <p className="muted">{t('Checking your invitation…')}</p>;
   if (!check.valid) {
     const expired = check.reason === 'expired';
     return (
       <div className="twofa">
-        <h2 className="twofa-title">{expired ? 'This invitation has expired' : 'This link is not valid'}</h2>
+        <h2 className="twofa-title">{expired ? t('This invitation has expired') : t('This link is not valid')}</h2>
         <p className="muted">{expired
-          ? 'Invitation links work for 3 days. Ask your provider to send a new one.'
-          : 'It may have been used already or replaced by a newer invitation. Ask your provider for a new one, or sign in if you have already set your password.'}</p>
-        <button className="btn primary wide" data-to-signin="" onClick={onToSignIn}>Go to sign-in</button>
+          ? t('Invitation links work for 3 days. Ask your provider to send a new one.')
+          : t('It may have been used already or replaced by a newer invitation. Ask your provider for a new one, or sign in if you have already set your password.')}</p>
+        <button className="btn primary wide" data-to-signin="" onClick={onToSignIn}>{t('Go to sign-in')}</button>
       </div>
     );
   }
@@ -40,7 +41,7 @@ export function Invitation({ token, onAccepted, onToSignIn }: InvitationProps) {
     setError('');
     if (!form.reportValidity()) return;
     if (typed.get('password') !== typed.get('password2')) {
-      setError("The two passwords don't match.");
+      setError(t("The two passwords don't match."));
       return;
     }
     setSending(true);
@@ -53,20 +54,20 @@ export function Invitation({ token, onAccepted, onToSignIn }: InvitationProps) {
   };
   return (
     <form className="twofa" id="invite-form" noValidate onSubmit={submit}>
-      <h2 className="twofa-title">Set your password</h2>
-      <p className="muted">Welcome! Choose a password for <strong>{check.email}</strong>. You'll use it with this email to sign in.</p>
+      <h2 className="twofa-title">{t('Set your password')}</h2>
+      <p className="muted">{rich('Welcome! Choose a password for <b>{email}</b>. You\'ll use it with this email to sign in.', { b: (s) => <strong>{s}</strong> }, { email: check.email ?? '' })}</p>
       {/* For the password manager: which account this password belongs to. */}
       <input type="email" name="username" defaultValue={check.email} autoComplete="username" hidden />
-      <label>New password
+      <label>{t('New password')}
         <input name="password" type="password" required minLength={12} maxLength={200} autoComplete="new-password" autoFocus />
-        <span className="hint">At least 12 characters. A passphrase of several words works well.</span>
+        <span className="hint">{t('At least 12 characters. A passphrase of several words works well.')}</span>
       </label>
-      <label>Repeat the password
+      <label>{t('Repeat the password')}
         <input name="password2" type="password" required minLength={12} maxLength={200} autoComplete="new-password" />
       </label>
-      {check.requireTotp && <p className="muted small">At your first sign-in you'll also set up two-factor authentication with an authenticator app.</p>}
+      {check.requireTotp && <p className="muted small">{t('At your first sign-in you\'ll also set up two-factor authentication with an authenticator app.')}</p>}
       <p className="form-error" role="alert">{error}</p>
-      <button className="btn primary wide" disabled={sending}>Set password</button>
+      <button className="btn primary wide" disabled={sending}>{t('Set password')}</button>
     </form>
   );
 }

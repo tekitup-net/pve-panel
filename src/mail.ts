@@ -2,7 +2,7 @@
 // The SMTP password is encrypted at rest and never sent back to the browser.
 
 import nodemailer from 'nodemailer';
-import { db, one } from './db.js';
+import { all, db, one } from './db.js';
 import { config } from './config.js';
 import { seal, open } from './secrets.js';
 import { schemeColors } from './appearance.js';
@@ -16,6 +16,9 @@ type Kept = Omit<EmailChange, 'password'> & { password?: string | null };
 /** A message ready to send, but for whom. */
 interface Message { subject: string; text: string; html: string }
 type Button = { href: string; label: string } | null;
+/** The language of a person, as the panel kept it (users.lang). Anything but 'fr' is English. */
+type Lang = string | null | undefined;
+const say = (lang: Lang, en: string, fr: string) => (lang === 'fr' ? fr : en);
 
 const read = (): Kept | null => {
   const row = one<{ value: string }>('SELECT value FROM settings WHERE key = ?', KEY);
@@ -120,7 +123,7 @@ export async function sendMail({ to, subject, text, html }: Message & { to: stri
 
 const esc = (t: unknown) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 
-function layout({ title, paragraphs, button, footer }: { title: string; paragraphs: string[]; button?: Button; footer?: string | null }) {
+function layout({ title, paragraphs, button, footer, lang }: { title: string; paragraphs: string[]; button?: Button; footer?: string | null; lang?: Lang }) {
   const brand = esc(config.brand.name);
   const { accent, canvas } = schemeColors(); // the panel's color scheme: action colour and paper tint
   const ink = '#29353c';
@@ -132,7 +135,7 @@ function layout({ title, paragraphs, button, footer }: { title: string; paragrap
 <h1 style="margin:0 0 16px;font-size:22px;font-weight:600;letter-spacing:-0.4px">${esc(title)}</h1>
 ${paragraphs.map((p) => `<p style="margin:0 0 14px;font-size:15px;line-height:1.55">${p}</p>`).join('\n')}
 ${button ? `<p style="margin:22px 0"><a href="${esc(button.href)}" style="background:${accent};color:#ffffff;text-decoration:none;padding:12px 20px;border-radius:6px;font-weight:500;display:inline-block">${esc(button.label)}</a></p>
-<p style="margin:0 0 14px;font-size:13px;color:#5f686d">If the button doesn't work, copy this address into your browser:<br><span style="word-break:break-all">${esc(button.href)}</span></p>` : ''}
+<p style="margin:0 0 14px;font-size:13px;color:#5f686d">${say(lang, "If the button doesn't work, copy this address into your browser:", 'Si le bouton ne marche pas, copiez cette adresse dans votre navigateur\u00a0:')}<br><span style="word-break:break-all">${esc(button.href)}</span></p>` : ''}
 ${footer ? `<p style="margin:22px 0 0;font-size:13px;color:#5f686d">${footer}</p>` : ''}
 </td></tr></table></td></tr></table></body></html>`;
 }
@@ -200,33 +203,63 @@ export function testMessage(to: string): Message {
 
 // ---- A server that is ready (TekitUp) -----------------------------------------------------
 // A new server or a new system takes minutes: the owner need not wait in front of the page.
-export function readyMessage({ vmid, name }: { vmid: number; name: string }): Message {
+export function readyMessage({ vmid, name, lang }: { vmid: number; name: string; lang?: Lang }): Message {
   const panel = emailSettings().panelUrl;
-  const title = `${name} is ready`;
-  const body = 'Your server is installed. You can connect to it now.';
+  const title = say(lang, `${name} is ready`, `${name} est prêt`);
+  const body = say(lang, 'Your server is installed. You can connect to it now.', 'Votre serveur est installé. Vous pouvez vous y connecter.');
   return {
     subject: `[${config.brand.name}] ${title}`,
     text: `${title}\n\n${body}${panel ? `\n${panel}/#${vmid}` : ''}`,
-    html: layout({ title, paragraphs: [body], button: panel ? { href: `${panel}/#${vmid}`, label: 'Open the server' } : null }),
+    html: layout({ title, paragraphs: [esc(body)], button: panel ? { href: `${panel}/#${vmid}`, label: say(lang, 'Open the server', 'Ouvrir le serveur') } : null, lang }),
   };
+}
+
+// ---- Our message for everybody (TekitUp) --------------------------------------------------
+// What an admin writes at the top of the panel, such as a maintenance, for who does not open the panel that day.
+export function noticeMessage({ text, lang }: { text: string; lang?: Lang }): Message {
+  const panel = emailSettings().panelUrl;
+  const brand = config.brand.name;
+  const title = say(lang, `Message from ${brand}`, `Message de ${brand}`);
+  return {
+    subject: `[${brand}] ${text.split('\n')[0].slice(0, 80)}`,
+    text: `${text}${panel ? `\n\n${panel}` : ''}`,
+    html: layout({ title, paragraphs: [esc(text).replace(/\n/g, '<br>')], button: panel ? { href: panel, label: say(lang, 'Open the panel', 'Ouvrir le panel') } : null, lang }),
+  };
+}
+
+/**
+ * Sends our message to every account, each in its language, one after the other: the mail server sees no burst.
+ * Answers how many it is sent to, at once; `done` hears how it went, minutes later.
+ */
+export function mailNotice(text: string, done: (sent: number, failed: number) => void): number {
+  getTransport(); // not configured: said now, not after the answer
+  const people = all<{ email: string; lang: string | null }>('SELECT email, lang FROM users WHERE deleting = 0');
+  (async () => {
+    let failed = 0;
+    for (const { email, lang } of people) await sendMail({ to: email, ...noticeMessage({ text, lang }) }).catch(() => { failed += 1; });
+    done(people.length - failed, failed);
+  })();
+  return people.length;
 }
 
 // ---- Support requests (TekitUp) -----------------------------------------------------------
 // staff: our answer, for the person. Otherwise a request or a reply of the person, for us.
-export function ticketMessage({ id, subject, body, staff, from, vmid }: {
-  id: number; subject: string; body: string; staff: boolean; from?: string; vmid?: number | null;
+export function ticketMessage({ id, subject, body, staff, from, vmid, lang: theirs }: {
+  id: number; subject: string; body: string; staff: boolean; from?: string; vmid?: number | null; lang?: Lang;
 }): Message {
+  const lang = staff ? theirs : null; // we read ours in English
   const panel = staff ? emailSettings().panelUrl : config.oidc.publicUrl.admin;
-  const title = staff ? 'We answered your request' : `Request from ${from}${vmid ? `, server ${vmid}` : ''}`;
-  const where = staff ? 'Reply in the panel, not to this email.' : 'Answer in the Tickets tab of the administration.';
+  const title = staff ? say(lang, 'We answered your request', 'Nous avons répondu à votre demande') : `Request from ${from}${vmid ? `, server ${vmid}` : ''}`;
+  const where = staff ? say(lang, 'Reply in the panel, not to this email.', 'Répondez dans le panel, pas à cet e-mail.') : 'Answer in the Tickets tab of the administration.';
   return {
     subject: `[${config.brand.name} #${id}] ${subject}`,
     text: `${title}\n\n${body}\n\n${where}${panel ? `\n${panel}${staff ? `/#support-${id}` : ''}` : ''}`,
     html: layout({
       title,
       paragraphs: [esc(body).replace(/\n/g, '<br>')],
-      button: staff && panel ? { href: `${panel}/#support-${id}`, label: 'Open the request' } : null,
+      button: staff && panel ? { href: `${panel}/#support-${id}`, label: say(lang, 'Open the request', 'Ouvrir la demande') } : null,
       footer: esc(where),
+      lang,
     }),
   };
 }

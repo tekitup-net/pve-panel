@@ -1,6 +1,7 @@
 // The page "Account": who is signed in, and the security of their account.
 import { Passkeys } from '../../shared/account/Passkeys.tsx';
 import { TwoFactor } from '../../shared/account/TwoFactor.tsx';
+import { rich, t } from '../../shared/lang.ts';
 
 export interface AccountProps {
   email: string;
@@ -13,8 +14,8 @@ export function Account({ email, version }: AccountProps) {
     <div className="page">
       <header className="page-head">
         <div>
-          <h1>Account</h1>
-          <p className="lede">Signed in as {email}.</p>
+          <h1>{t('Account')}</h1>
+          <p className="lede">{t('Signed in as {email}.', { email })}</p>
         </div>
       </header>
       <div id="security"><TwoFactor email={email} /></div>
@@ -22,8 +23,8 @@ export function Account({ email, version }: AccountProps) {
       {version && (
         <section className="security-card about-panel">
           <div>
-            <h2 className="twofa-title">About this panel</h2>
-            <p className="muted">You're using version <span className="mono">{version}</span>.</p>
+            <h2 className="twofa-title">{t('About this panel')}</h2>
+            <p className="muted">{rich('You\'re using version <b>{version}</b>.', { b: (s) => <span className="mono">{s}</span> }, { version })}</p>
           </div>
         </section>
       )}

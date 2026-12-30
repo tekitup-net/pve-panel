@@ -262,7 +262,7 @@ label { display: grid; gap: 6px; font-weight: 600; font-size: 14px; }
 .login-graphic .lg-vpn { animation-delay: .5s; }
 .login-graphic circle, .login-graphic rect { transform-box: fill-box; transform-origin: center; }
 
-.login-panel { display: grid; place-items: center; padding: 32px 24px; }
+.login-panel { display: grid; place-items: center; align-content: center; gap: 14px; padding: 32px 24px; }
 /* The sign-in keeps its place when the panel shows: the layout does not see its box. */
 #signin { display: contents; }
 .login-box { width: min(380px, 100%); display: grid; gap: 18px; }
@@ -367,7 +367,7 @@ img.brand-logo { width: auto; max-width: 180px; object-fit: contain; }
 .side-links { flex-basis: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; padding: 0 6px 10px; font-size: 13px; }
 .side-links a { color: var(--side-muted); text-decoration: none; }
 .side-links a:hover { color: var(--ink); text-decoration: underline; }
-.side-foot #theme, .side-foot #show-rules { flex-basis: 100%; text-align: left; padding-left: 6px; }
+.side-foot #theme, .side-foot #language, .side-foot #show-rules { flex-basis: 100%; text-align: left; padding-left: 6px; }
 
 @keyframes pop { from { opacity: 0; transform: scale(.7); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) {

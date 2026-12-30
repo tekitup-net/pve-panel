@@ -5,6 +5,7 @@ import type { Activated, Me, SecondStage, TwoFactorSetup } from '../../../src/au
 import { CodeInput, SetupWizard } from '../account/Setup.tsx';
 import { post } from '../api.ts';
 import { toast } from '../ui.ts';
+import { t } from '../lang.ts';
 
 export interface SecondStepProps {
   stage: SecondStage;
@@ -22,8 +23,8 @@ export function SecondStep({ stage, email, onSignedIn, onRestart }: SecondStepPr
   if (stage === 'setup') {
     return (
       <SetupWizard
-        title="Set up two-factor authentication"
-        intro="Your account requires a second step when signing in. Set it up once now; it takes about a minute."
+        title={t('Set up two-factor authentication')}
+        intro={t('Your account requires a second step when signing in. Set it up once now; it takes about a minute.')}
         email={email}
         begin={() => post<TwoFactorSetup>('/api/auth/2fa/setup')}
         activate={(code) => post<Activated>('/api/auth/2fa/activate', { code })}
@@ -46,7 +47,7 @@ export function SecondStep({ stage, email, onSignedIn, onRestart }: SecondStepPr
     } catch (err) {
       const { message } = err as Error;
       // The five minutes for the second step are over: the password again.
-      if (/took too long/.test(message)) { toast(message, 'error'); onRestart(); return; }
+      if (message === t('The sign-in took too long. Please start again.')) { toast(message, 'error'); onRestart(); return; }
       setError(message);
       setSending(false);
       code.select();
@@ -55,18 +56,18 @@ export function SecondStep({ stage, email, onSignedIn, onRestart }: SecondStepPr
   return (
     // A new form for the other kind of code: empty, without the error, with the focus.
     <form className="twofa" noValidate onSubmit={submit} key={String(recovery)}>
-      <h2 className="twofa-title">Two-factor authentication</h2>
+      <h2 className="twofa-title">{t('Two-factor authentication')}</h2>
       <p className="muted">{recovery
-        ? 'Enter one of your recovery codes. Each code works once.'
-        : 'Enter the 6-digit code from your authenticator app.'}</p>
+        ? t('Enter one of your recovery codes. Each code works once.')
+        : t('Enter the 6-digit code from your authenticator app.')}</p>
       {recovery
-        ? <input name="code" required autoComplete="off" spellCheck={false} className="code-input small-code" placeholder="xxxx-xxxx" aria-label="Recovery code" autoFocus />
+        ? <input name="code" required autoComplete="off" spellCheck={false} className="code-input small-code" placeholder="xxxx-xxxx" aria-label={t('Recovery code')} autoFocus />
         : <CodeInput />}
       <p className="form-error" role="alert">{error}</p>
-      <button className="btn primary wide" disabled={sending}>Sign in</button>
+      <button className="btn primary wide" disabled={sending}>{t('Sign in')}</button>
       <div className="row twofa-links">
-        <button type="button" className="link-btn" data-switch="" onClick={() => { setRecovery(!recovery); setError(''); }}>{recovery ? 'Use the authenticator app instead' : 'Use a recovery code instead'}</button>
-        <button type="button" className="link-btn" data-back="" onClick={onRestart}>Back</button>
+        <button type="button" className="link-btn" data-switch="" onClick={() => { setRecovery(!recovery); setError(''); }}>{recovery ? t('Use the authenticator app instead') : t('Use a recovery code instead')}</button>
+        <button type="button" className="link-btn" data-back="" onClick={onRestart}>{t('Back')}</button>
       </div>
     </form>
   );

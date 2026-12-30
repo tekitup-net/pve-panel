@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import type { TaskStarted, TaskState } from '../../../src/vms/detail.types.ts';
 import { get } from '../../shared/api.ts';
 import { fail, toast } from '../../shared/ui.ts';
+import { t } from '../../shared/lang.ts';
 
 /** The servers with a task that is not over. The list of servers reads it too, to say "Working…". */
 export const busy = new Set<number>();
@@ -21,9 +22,9 @@ export function useBusy(vmid: number) {
 }
 
 const DONE_TEXT: Record<string, string> = {
-  power_start: 'Server started', power_shutdown: 'Server shut down', power_reboot: 'Server restarted',
-  power_stop: 'Server stopped', snapshot_create: 'Snapshot taken', snapshot_rollback: 'Rolled back to snapshot',
-  snapshot_delete: 'Snapshot deleted',
+  power_start: t('Server started'), power_shutdown: t('Server shut down'), power_reboot: t('Server restarted'),
+  power_stop: t('Server stopped'), snapshot_create: t('Snapshot taken'), snapshot_rollback: t('Rolled back to snapshot'),
+  snapshot_delete: t('Snapshot deleted'),
 };
 
 /** Asks Proxmox for something and waits for its end, saying how it went. `after` reads what the task changed. */
@@ -36,8 +37,8 @@ export async function runTask(vmid: number, request: () => Promise<TaskStarted>,
       await new Promise((r) => setTimeout(r, 1500));
       const s = await get<TaskState>(`/api/tasks/${encodeURIComponent(task)}`);
       if (!s.done) continue;
-      if (s.ok) toast(DONE_TEXT[s.action] ?? 'Done');
-      else toast(`Task failed: ${s.message}`, 'error');
+      if (s.ok) toast(DONE_TEXT[s.action] ?? t('Done'));
+      else toast(t('Task failed: {message}', { message: s.message ?? '' }), 'error');
       break;
     }
   } catch (err) {

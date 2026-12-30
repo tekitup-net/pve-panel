@@ -263,6 +263,7 @@ addColumn('vms', 'suspended', 'INTEGER NOT NULL DEFAULT 0');
 // TekitUp: the usage rules that this person accepted: RULES in vms/servers.service.ts. NULL: none yet.
 addColumn('users', 'rules', 'TEXT');
 addColumn('users', 'deletion_error', 'TEXT');
+addColumn('users', 'lang', 'TEXT'); // TekitUp: 'fr' for who reads the panel in French: our emails follow
 
 // Proxmox OS type of each server (e.g. "win11", "l26"), remembered so lists and
 // the network map can show the right OS glyph without reading every config.

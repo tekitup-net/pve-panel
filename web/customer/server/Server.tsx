@@ -16,6 +16,8 @@ import { Sharing } from './Sharing.tsx';
 import { Snapshots } from './Snapshots.tsx';
 import { busy, runTask, useBusy } from './tasks.ts';
 import { OS_NAMES, coresOf, statusOf, statusWord } from './words.ts';
+import { fromServer, rich, t } from '../../shared/lang.ts';
+import { toSupport } from '../support/link.tsx';
 
 export interface ServerProps {
   /** Its line of the list of servers, as the panel read it last: a new object each time the list is read. */
@@ -39,9 +41,9 @@ export interface ServerProps {
 type Tab = 'overview' | 'snapshots' | 'console' | 'sharing' | 'settings';
 
 const POWER_CONFIRM: Record<string, [string, string]> = {
-  reboot: ['Restart this server? Running programs will be closed.', 'Restart'],
-  shutdown: ['Shut down this server?', 'Shut down'],
-  stop: ['Force stop cuts power immediately, like pulling the plug. Unsaved data may be lost.', 'Force stop'],
+  reboot: [t('Restart this server? Running programs will be closed.'), t('Restart')],
+  shutdown: [t('Shut down this server?'), t('Shut down')],
+  stop: [t('Force stop cuts power immediately, like pulling the plug. Unsaved data may be lost.'), t('Force stop')],
 };
 /** What the page shows of a line of the list: when it changes, the server is read again. */
 const lookOf = (v: ServerSummary) => `${v.state}/${v.status}/${v.progress}/${v.linkRequests}/${v.resizing}`;
@@ -55,8 +57,8 @@ export function Server(props: ServerProps) {
 }
 
 const Crumbs = ({ back }: Pick<ServerProps, 'back'>) => (
-  <nav className="crumbs" aria-label="Breadcrumb">
-    <button className="link-btn" data-open="overview" onClick={back}><Icon name="back" size={16} /><span>Servers</span></button>
+  <nav className="crumbs" aria-label={t('Breadcrumb')}>
+    <button className="link-btn" data-open="overview" onClick={back}><Icon name="back" size={16} /><span>{t('Servers')}</span></button>
   </nav>
 );
 
@@ -95,16 +97,16 @@ function Page({ vm: listed, me, sshKeys, reload, home, reopen, back }: ServerPro
   }, [listed]);
 
   const remove = async () => {
-    const answer = await promptText(`Type ${vmid} to delete “${listed.name}”`, {
-      hint: 'The server, its disks and all snapshots are deleted permanently.',
-      okLabel: 'Delete server',
+    const answer = await promptText(t('Type {vmid} to delete “{name}”', { vmid, name: listed.name }), {
+      hint: t('The server, its disks and all snapshots are deleted permanently.'),
+      okLabel: t('Delete server'),
       pattern: String(vmid),
       danger: true,
     });
     if (answer !== String(vmid)) return;
     try {
       const { removed } = await api(`/api/vms/${vmid}`, { method: 'DELETE' });
-      toast(removed ? `${listed.name} removed` : `Deleting ${listed.name}`);
+      toast(removed ? t('{name} removed', { name: listed.name }) : t('Deleting {name}', { name: listed.name }));
       await (removed ? home(true) : reload(true));
     } catch (err) { fail(err); }
   };
@@ -122,19 +124,19 @@ function Page({ vm: listed, me, sshKeys, reload, home, reopen, back }: ServerPro
 
   const running = vm.status === 'running';
   const st = working ? 'busy' : running ? 'running' : 'stopped';
-  const statusText = working ? 'Working…' : running ? `Running for ${duration(vm.uptime)}` : 'Stopped';
+  const statusText = working ? t('Working…') : running ? t('Running for {time}', { time: duration(vm.uptime) }) : t('Stopped');
   const facts = [
     OS_NAMES[vm.distro ?? vm.os ?? ''],
     vm.cores ? coresOf(vm.cores) : null,
-    vm.memoryMb ? `${bytes(vm.memoryMb * 1024 * 1024)} memory` : null,
+    vm.memoryMb ? t('{size} memory', { size: bytes(vm.memoryMb * 1024 * 1024) }) : null,
   ].filter(Boolean).join(', ');
   // Someone the server is shared with has less: no snapshots, no reinstall, nothing that erases the work of the owner.
   const tabs = ([
-    ['overview', 'Overview', 'chart'],
-    ['snapshots', 'Snapshots', 'camera'],
-    ['console', 'Console', 'terminal'],
-    ['sharing', vm.linkRequests ? `Sharing (${vm.linkRequests})` : 'Sharing', 'users'],
-    ['settings', 'Settings', 'gear'],
+    ['overview', t('Overview'), 'chart'],
+    ['snapshots', t('Snapshots'), 'camera'],
+    ['console', t('Console'), 'terminal'],
+    ['sharing', vm.linkRequests ? `${t('Sharing')} (${vm.linkRequests})` : t('Sharing'), 'users'],
+    ['settings', t('Settings'), 'gear'],
   ] satisfies [Tab, string, string][]).filter(([id]) => !vm.sharedBy || (id !== 'snapshots' && id !== 'settings'));
 
   return (
@@ -146,11 +148,11 @@ function Page({ vm: listed, me, sshKeys, reload, home, reopen, back }: ServerPro
           <h1>{vm.name}</h1>
           <p className="state-line"><span className={`pill pill-${st}`}>{statusText}</span><span className="muted">{facts}</span></p>
         </div>
-        <div className="power" role="group" aria-label="Power">
-          <button className="btn primary" data-power="start" disabled={running || working} onClick={() => power('start')}><Icon name="play" /><span>Start</span></button>
-          <button className="btn" data-power="shutdown" disabled={!running || working} onClick={() => power('shutdown')}><Icon name="power" /><span>Shut down</span></button>
-          <button className="btn" data-power="reboot" disabled={!running || working} onClick={() => power('reboot')}><Icon name="restart" /><span>Restart</span></button>
-          <button className="btn danger" data-power="stop" disabled={!running || working} onClick={() => power('stop')}><Icon name="stop" /><span>Force stop</span></button>
+        <div className="power" role="group" aria-label={t('Power')}>
+          <button className="btn primary" data-power="start" disabled={running || working} onClick={() => power('start')}><Icon name="play" /><span>{t('Start')}</span></button>
+          <button className="btn" data-power="shutdown" disabled={!running || working} onClick={() => power('shutdown')}><Icon name="power" /><span>{t('Shut down')}</span></button>
+          <button className="btn" data-power="reboot" disabled={!running || working} onClick={() => power('reboot')}><Icon name="restart" /><span>{t('Restart')}</span></button>
+          <button className="btn danger" data-power="stop" disabled={!running || working} onClick={() => power('stop')}><Icon name="stop" /><span>{t('Force stop')}</span></button>
         </div>
       </header>
 
@@ -185,23 +187,24 @@ function Pending({ vm, back }: { vm: ServerSummary } & Pick<ServerProps, 'back'>
       <div className="pending">
         {vm.state === 'creating' && (
           <>
-            {vm.progress && <p className="progress-step"><span className="spinner" aria-hidden="true" />{vm.progress}…</p>}
-            <p>Your server is being installed and updated. This takes a few minutes. This page updates by itself.</p>
-            <p className="muted">Then you can use its console, or connect with SSH.</p>
+            {vm.progress && <p className="progress-step"><span className="spinner" aria-hidden="true" />{fromServer(vm.progress)}…</p>}
+            <p>{t('Your server is being installed and updated. This takes a few minutes. This page updates by itself.')}</p>
+            <p className="muted">{t('Then you can use its console, or connect with SSH.')}</p>
           </>
         )}
         {vm.state === 'suspended' && (
           <>
-            <p>We suspended this server because of how it was used. Nobody can start it, open it or change it{vm.sharedBy ? '' : ', and you cannot create another one'}.</p>
-            <p>Its files are kept for now. To ask why or to reply, write to us in <a href="#support">Support</a>.</p>
+            <p>{vm.sharedBy ? t('We suspended this server because of how it was used. Nobody can start it, open it or change it.')
+              : t('We suspended this server because of how it was used. Nobody can start it, open it or change it, and you cannot create another one.')}</p>
+            <p>{rich('Its files are kept for now. To ask why or to reply, write to us in <a>Support</a>.', { a: toSupport })}</p>
           </>
         )}
-        {vm.state === 'deleting' && <p className="progress-step"><span className="spinner" aria-hidden="true" />Deleting the server and its disks…</p>}
+        {vm.state === 'deleting' && <p className="progress-step"><span className="spinner" aria-hidden="true" />{t('Deleting the server and its disks…')}</p>}
         {vm.state === 'failed' && (
           <>
-            <p>Setting up this server didn't work.</p>
-            {vm.error && <p className="error-box">{vm.error}</p>}
-            <p className="muted">Remove it and try again, or ask us in <a href="#support">Support</a> if it keeps happening.</p>
+            <p>{t('Setting up this server didn\'t work.')}</p>
+            {vm.error && <p className="error-box">{fromServer(vm.error)}</p>}
+            <p className="muted">{rich('Remove it and try again, or ask us in <a>Support</a> if it keeps happening.', { a: toSupport })}</p>
           </>
         )}
       </div>
@@ -214,15 +217,15 @@ function Console({ vmid, running, fresh }: { vmid: number; running: boolean; fre
   return (
     <>
       <div className="section-head">
-        <h2>Console</h2>
+        <h2>{t('Console')}</h2>
         {running && (
           <button className="btn" id="open-console" onClick={() => window.open(`/console.html?vmid=${vmid}`, `console-${vmid}`, 'width=1100,height=760')}>
-            <Icon name="terminal" /><span>Open in a new window</span>
+            <Icon name="terminal" /><span>{t('Open in a new window')}</span>
           </button>
         )}
       </div>
-      {running ? <iframe key={fresh} className="console-frame" title="Console" src={`/console.html?vmid=${vmid}`} />
-        : <p className="muted">Start the server to open its console.</p>}
+      {running ? <iframe key={fresh} className="console-frame" title={t('Console')} src={`/console.html?vmid=${vmid}`} />
+        : <p className="muted">{t('Start the server to open its console.')}</p>}
     </>
   );
 }

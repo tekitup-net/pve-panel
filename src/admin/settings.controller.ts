@@ -4,10 +4,10 @@ import { RouteConfig, RouteSchema } from '@nestjs/platform-fastify';
 import { audit } from '../db.js';
 import { SCHEMES, currentNotice, currentScheme, setNotice, setScheme } from '../appearance.js';
 import {
-  emailSettings, saveEmailSettings, deleteEmailSettings, sendMail, testMessage,
+  emailSettings, saveEmailSettings, deleteEmailSettings, mailNotice, sendMail, testMessage,
 } from '../mail.js';
 import type { SignedIn } from '../common/types.js';
-import type { Appearance, EmailChange, EmailSettings, Notice } from './settings.types.js';
+import type { Appearance, EmailChange, EmailSettings, Notice, NoticeChange } from './settings.types.js';
 
 @Controller('api/admin/settings')
 export class SettingsController {
@@ -78,10 +78,15 @@ export class SettingsController {
   }
 
   @Put('notice')
-  @RouteSchema({ body: { type: 'object', required: ['text'], additionalProperties: false, properties: { text: { type: 'string', maxLength: 500 } } } })
-  saveNotice(@Req() req: SignedIn, @Body() sent: Notice): Notice {
+  @RouteSchema({ body: { type: 'object', required: ['text'], additionalProperties: false, properties: { text: { type: 'string', maxLength: 500 }, email: { type: 'boolean' } } } })
+  saveNotice(@Req() req: SignedIn, @Body() sent: NoticeChange): Notice {
+    // By email too, for who does not open the panel: only when asked, and never an empty message. Before the
+    // message is kept: email that is not set up refuses the whole change.
+    const emailed = sent.email && sent.text.trim()
+      ? mailNotice(sent.text.trim(), (ok, failed) => req.log[failed ? 'warn' : 'info']({ sent: ok, failed }, 'notice emails'))
+      : undefined;
     const text = setNotice(sent.text);
-    audit(req, null, 'admin_notice', { text });
-    return { text };
+    audit(req, null, 'admin_notice', { text, emailed });
+    return { text, emailed };
   }
 }

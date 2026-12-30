@@ -1,17 +1,23 @@
 // TekitUp: a message at the top of the customer portal, for example before a maintenance.
 import { type FormEvent, useState } from 'react';
-import type { Notice } from '../../../src/admin/settings.types.ts';
+import type { Notice, NoticeChange } from '../../../src/admin/settings.types.ts';
 import { Icon } from '../../shared/Icon.tsx';
-import { api, fail, toast } from '../../shared/ui.js';
+import { api, confirmAction, fail, toast } from '../../shared/ui.js';
 
-export function NoticeCard({ notice, saved }: { notice: Notice; saved(now: Notice): void }) {
+/** canEmail: the panel can send email (the cards below). */
+export function NoticeCard({ notice, canEmail, saved }: { notice: Notice; canEmail: boolean; saved(now: Notice): void }) {
   const [text, setText] = useState(notice.text);
+  const [email, setEmail] = useState(false);
 
   const save = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    const byEmail = email && !!text.trim();
+    if (byEmail && !await confirmAction('Send this message by email to every customer?', 'Send')) return;
     try {
-      const now: Notice = await api('/api/admin/settings/notice', { method: 'PUT', body: { text } });
-      toast(now.text ? 'Customers see the message within 10 seconds.' : 'The message is gone.');
+      const now: Notice = await api('/api/admin/settings/notice', { method: 'PUT', body: { text, email: byEmail } satisfies NoticeChange });
+      toast(now.emailed !== undefined ? `Shown, and sent by email to ${now.emailed} people.`
+        : now.text ? 'Customers see the message within 10 seconds.' : 'The message is gone.');
+      setEmail(false); // the next change is not sent again by itself
       saved(now);
       setText(now.text); // as the server keeps it: without the spaces around it
     } catch (err) { fail(err); }
@@ -37,6 +43,12 @@ export function NoticeCard({ notice, saved }: { notice: Notice; saved(now: Notic
             onChange={(e) => setText(e.target.value)}
           />
         </label>
+        {canEmail && (
+          <label className="check">
+            <input type="checkbox" name="email" checked={email && !!text.trim()} disabled={!text.trim()} onChange={(e) => setEmail(e.target.checked)} />
+            <span>Send it by email to everyone too</span>
+          </label>
+        )}
         <div className="row"><button className="btn primary">Save</button></div>
       </form>
     </section>

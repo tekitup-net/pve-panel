@@ -13,7 +13,7 @@ import { Entry } from '../shared/Entry.tsx';
 import { applyTheme, isDark } from '../shared/icons.ts';
 import { client } from '../shared/client.ts';
 import { SignIn } from '../shared/signin/SignIn.tsx';
-import { $, fail, setUnauthorizedHandler, toast } from '../shared/ui.ts';
+import { $, api, fail, setUnauthorizedHandler, toast } from '../shared/ui.ts';
 import { Account as AccountPage } from './account/Account.tsx';
 import { Ports } from './ports/Ports.tsx';
 import { Runners } from './runners/Runners.tsx';
@@ -22,6 +22,7 @@ import { busy } from './server/tasks.ts';
 import { Home } from './servers/Home.tsx';
 import { Sites } from './sites/Sites.tsx';
 import { Support } from './support/Support.tsx';
+import { lang, setLang, t } from '../shared/lang.ts';
 
 // ---- The pages and their addresses ---------------------------------------------
 
@@ -121,6 +122,7 @@ export function App({ brand, invitation }: {
           <div id="signin">
             {visit > 0 && <SignIn portal="customer" brand={brand} visit={visit} invitation={visit === 1 ? invitation : null} onSignedIn={start} />}
           </div>
+          <button id="login-language" className="link-btn" lang={lang === 'fr' ? 'en' : 'fr'} onClick={() => setLang(lang === 'fr' ? 'en' : 'fr')}>{lang === 'fr' ? 'English' : 'Français'}</button>
         </section>
       </main>
       {me && <Panel me={me} brand={brand} signOut={signOut} />}
@@ -133,7 +135,7 @@ export function App({ brand, invitation }: {
 // Until the API gave the account, and if it does not: nothing to offer, the rules to accept.
 const UNKNOWN: Account = {
   limits: { servers: 0, cores: 0, memoryMb: 0, diskGb: 0 }, systems: null, system: null, asked: null, room: false, full: false,
-  refused: false, sshKeys: '', notice: '', rulesAccepted: false, panelVersion: null,
+  refused: false, sshKeys: '', notice: '', rulesAccepted: false, panelVersion: null, lang: null,
 };
 
 const unread = (list: TicketList | null) => list?.tickets.filter((t) => t.unread).length ?? 0;
@@ -201,7 +203,7 @@ function Panel({ me, brand, signOut }: { me: Me; brand: Promise<string>; signOut
 
   // The requests as they are now: the page Support says so while it is open, the refresh elsewhere.
   const seenSupport = (list: TicketList) => {
-    if (unread(list) > unread(now.current.support)) toast('Support answered your request');
+    if (unread(list) > unread(now.current.support)) toast(t('Support answered your request'));
     setSupport(list);
   };
 
@@ -212,6 +214,8 @@ function Panel({ me, brand, signOut }: { me: Me; brand: Promise<string>; signOut
       let account = await get<Account>('/api/account').catch(() => UNKNOWN);
       if (!alive) return;
       setAccount(account);
+      // The emails we send follow the language of the page.
+      if (account !== UNKNOWN && account.lang !== lang) api('/api/language', { method: 'PUT', body: { lang } }).catch(() => {});
       while (!account.rulesAccepted) {
         const answer = await showRules(false); // Escape does not skip them: they open again
         if (!alive) return;
@@ -285,47 +289,49 @@ function Panel({ me, brand, signOut }: { me: Me; brand: Promise<string>; signOut
       <aside className="sidebar" onClick={(e) => { if ((e.target as Element).closest('.nav-item')) setMenuOpen(false); }}>
         <div className="side-top">
           <div className="brand"><Brand brand={brand} size={32} /><span className="tag">Beta</span></div>
-          <button id="sidebar-toggle" className="icon-btn side-toggle" aria-label="Menu" aria-expanded={menuOpen} aria-controls="side-nav" onClick={() => setMenuOpen(!menuOpen)}>
+          <button id="sidebar-toggle" className="icon-btn side-toggle" aria-label={t('Menu')} aria-expanded={menuOpen} aria-controls="side-nav" onClick={() => setMenuOpen(!menuOpen)}>
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
           </button>
         </div>
         <div id="side-nav" className="side-nav">
           {/* TekitUp: one line for each service. What each holds is on its page, not in the menu. */}
-          <h2 className="side-label">Services</h2>
-          <nav id="rack-actions" className="nav" aria-label="Services">
+          <h2 className="side-label">{t('Services')}</h2>
+          <nav id="rack-actions" className="nav" aria-label={t('Services')}>
             {view && (
               <>
-                <Entry id="nav-overview" icon="server" label="Servers" count={servers.length} current={view.at === 'overview' || view.at === 'server'} open={() => go(HOME)} />
-                <Entry id="nav-runners" icon="play" label="CI runners" count={runners?.runners.length} current={view.at === 'runners'} open={() => go({ at: 'runners' })} />
-                {sites && <Entry id="nav-sites" icon="globe" label="Websites" count={sites.sites.length} current={view.at === 'sites'} open={() => go({ at: 'sites' })} />}
-                {ports && <Entry id="nav-ports" icon="network" label="Ports" count={ports.ports.length} current={view.at === 'ports'} open={() => go({ at: 'ports' })} />}
+                <Entry id="nav-overview" icon="server" label={t('Servers')} count={servers.length} current={view.at === 'overview' || view.at === 'server'} open={() => go(HOME)} />
+                <Entry id="nav-runners" icon="play" label={t('CI runners')} count={runners?.runners.length} current={view.at === 'runners'} open={() => go({ at: 'runners' })} />
+                {sites && <Entry id="nav-sites" icon="globe" label={t('Websites')} count={sites.sites.length} current={view.at === 'sites'} open={() => go({ at: 'sites' })} />}
+                {ports && <Entry id="nav-ports" icon="network" label={t('Ports')} count={ports.ports.length} current={view.at === 'ports'} open={() => go({ at: 'ports' })} />}
                 {/* Not a service: where to ask us. The number is the answers to read, in red, or else the open requests. */}
                 {support && (
                   <Entry
-                    id="nav-support" icon="mail" label="Support" current={view.at === 'support'} open={() => go({ at: 'support', ticket: null })}
-                    count={unread(support) || support.tickets.filter((t) => t.state === 'open').length} alert={unread(support) ? 'Answers to read' : undefined}
+                    id="nav-support" icon="mail" label={t('Support')} current={view.at === 'support'} open={() => go({ at: 'support', ticket: null })}
+                    count={unread(support) || support.tickets.filter((t) => t.state === 'open').length} alert={unread(support) ? t('Answers to read') : undefined}
                   />
                 )}
               </>
             )}
           </nav>
           <div className="side-foot">
-            <nav className="side-links" aria-label="Network tools">
+            <nav className="side-links" aria-label={t('Network tools')}>
               <a href="https://status.tekitup.net" target="_blank" rel="noopener">Status</a>
               <a href="https://weathermap.tekitup.net" target="_blank" rel="noopener">Weathermap</a>
               <a href="https://smokeping.tekitup.net" target="_blank" rel="noopener">Smokeping</a>
-              <a href="https://lg.tekitup.net" target="_blank" rel="noopener">Looking glass</a>
+              <a href="https://lg.tekitup.net" target="_blank" rel="noopener">{t('Looking glass')}</a>
             </nav>
-            <button id="nav-account" className="account-btn" title="Account and security" onClick={() => go({ at: 'account' })}>
+            <button id="nav-account" className="account-btn" title={t('Account and security')} onClick={() => go({ at: 'account' })}>
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="8.5" r="3.5" /><path d="M5 19.5c1-3.3 3.8-5 7-5s6 1.7 7 5" /></svg>
               <span id="account-email" className="account">{me.email}</span>
             </button>
-            <button id="logout" className="link-btn" onClick={signOut}>Sign out</button>
+            <button id="logout" className="link-btn" onClick={signOut}>{t('Sign out')}</button>
             <button id="theme" className="link-btn" onClick={() => { applyTheme(isDark() ? 'light' : 'dark'); setDark(isDark()); }}>
-              {dark ? 'Switch to light theme' : 'Switch to dark theme'}
+              {dark ? t('Switch to light theme') : t('Switch to dark theme')}
             </button>
-            <button id="show-rules" className="link-btn" onClick={() => showRules(true)}>Usage rules</button>
-            <span id="panel-version" className="panel-version" hidden={!account.panelVersion}>{account.panelVersion ? `Version ${account.panelVersion}` : ''}</span>
+            {/* TekitUp: the name of the other language, in that language. */}
+            <button id="language" className="link-btn" lang={lang === 'fr' ? 'en' : 'fr'} onClick={() => setLang(lang === 'fr' ? 'en' : 'fr')}>{lang === 'fr' ? 'English' : 'Français'}</button>
+            <button id="show-rules" className="link-btn" onClick={() => showRules(true)}>{t('Usage rules')}</button>
+            <span id="panel-version" className="panel-version" hidden={!account.panelVersion}>{account.panelVersion ? t('Version {version}', { version: account.panelVersion }) : ''}</span>
           </div>
         </div>
       </aside>

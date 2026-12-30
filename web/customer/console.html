@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-languages="en fr">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -14,12 +14,12 @@
 <body class="console-page">
   <header class="console-bar">
     <span class="led" id="console-led"></span>
-    <span id="console-title">Connecting…</span>
+    <span id="console-title" data-t>Connecting…</span>
     <span class="spacer"></span>
-    <button class="btn" id="reconnect" hidden>Reconnect</button>
-    <button class="btn" id="cad" disabled>Send Ctrl+Alt+Del</button>
-    <button class="btn" id="paste" disabled>Type clipboard</button>
-    <button class="btn" id="fullscreen">Full screen</button>
+    <button class="btn" id="reconnect" hidden data-t>Reconnect</button>
+    <button class="btn" id="cad" disabled data-t>Send Ctrl+Alt+Del</button>
+    <button class="btn" id="paste" disabled data-t>Type clipboard</button>
+    <button class="btn" id="fullscreen" data-t>Full screen</button>
   </header>
   <div id="screen"></div>
 </body>

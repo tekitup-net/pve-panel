@@ -3,6 +3,14 @@
 /** The message at the top of the customer portal, '' for none. */
 export interface Notice {
   text: string;
+  /** In the answer to a change that asked for it: how many people the message is sent to by email. */
+  emailed?: number;
+}
+
+/** PUT /api/admin/settings/notice. email: send the message to everybody by email too. */
+export interface NoticeChange {
+  text: string;
+  email?: boolean;
 }
 
 /** A colour scheme that an admin may choose for everyone. */

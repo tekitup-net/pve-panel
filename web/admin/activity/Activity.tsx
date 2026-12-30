@@ -144,6 +144,7 @@ function told(a: AuditLine) {
     if (d?.email && (a.action.startsWith('admin_') || a.action.endsWith('login_failed'))) detail = d.email;
     if (d?.hostname) detail = d.hostname;
     if (d?.label && a.action.startsWith('admin_template')) detail = d.label;
+    if (a.action === 'admin_notice' && d?.emailed !== undefined) detail = `sent by email to ${d.emailed} people`;
     if (d?.error) detail = d.error;
     if (d?.reason && a.action.includes('sso')) detail = d.reason;
     if (d?.passkey) detail = d.reason ? `passkey: ${d.reason}` : 'with a passkey';

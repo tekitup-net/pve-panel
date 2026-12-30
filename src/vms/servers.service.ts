@@ -23,7 +23,7 @@ const insertTask = db.prepare(
   'INSERT INTO tasks (upid, user_id, vmid, node, action) VALUES (?, ?, ?, ?, ?)'
 );
 const saveOstype = db.prepare('UPDATE vms SET ostype = ? WHERE vmid = ?');
-const SYSTEM_OF = `SELECT os, vm_size, ssh_keys, rules, (SELECT COUNT(*) FROM vms WHERE user_id = users.id) < max_servers AS room
+const SYSTEM_OF = `SELECT os, vm_size, ssh_keys, rules, lang, (SELECT COUNT(*) FROM vms WHERE user_id = users.id) < max_servers AS room
   FROM users WHERE id = ?`;
 // TekitUp: the date of the usage rules in web/customer/index.html. Change it with the text: everybody is asked again.
 const RULES = '2026-12-27';
@@ -157,9 +157,9 @@ async function finishSetups(rows: ServerRow[], listed: Map<number, ListedGuest>)
     if (Date.now() / 1000 - r.setup! < SETUP_SECONDS && !(guest && await setupDone(guest))) return;
     r.setup = null;
     if (!endSetup.run(r.vmid).changes || !emailConfigured()) return;
-    const told = one<{ email: string; name: string }>("SELECT u.email, COALESCE(v.label, 'Server ' || v.vmid) AS name FROM vms v JOIN users u ON u.id = v.user_id WHERE v.vmid = ?", r.vmid);
+    const told = one<{ email: string; name: string; lang: string | null }>("SELECT u.email, u.lang, COALESCE(v.label, 'Server ' || v.vmid) AS name FROM vms v JOIN users u ON u.id = v.user_id WHERE v.vmid = ?", r.vmid);
     // Not awaited: the server is ready whatever the mail server says.
-    if (told) sendMail({ to: told.email, ...readyMessage({ vmid: r.vmid, name: told.name }) }).catch(() => {});
+    if (told) sendMail({ to: told.email, ...readyMessage({ vmid: r.vmid, name: told.name, lang: told.lang }) }).catch(() => {});
   }));
 }
 
@@ -194,12 +194,12 @@ export class ServersService {
   async account(a: Account): Promise<AccountInfo> {
     // Version number only; commit, build date and update status stay admin-only.
     const panelVersion = config.showVersionToCustomers ? versionInfo.version : null;
-    const { os, vm_size: size, ssh_keys: sshKeys, room: left, rules } = one<{ os: string | null; vm_size: string | null; ssh_keys: string | null; rules: string | null; room: number }>(SYSTEM_OF, a.id)!;
+    const { os, vm_size: size, ssh_keys: sshKeys, room: left, rules, lang } = one<{ os: string | null; vm_size: string | null; ssh_keys: string | null; rules: string | null; lang: string | null; room: number }>(SYSTEM_OF, a.id)!;
     const room = left && !(await hasSuspended(a.id).catch(() => false)); // refused below, even when Proxmox did not answer
     const [cores, memoryMb, diskGb] = (size ?? '').split(' ').map(Number);
     const system = systemName(os);
     const asked = room && system ? { distro: os!.split('-')[0], system, cores, memoryMb, diskGb } : null;
-    return { panelVersion, systems: room && (os === '' || os === 'full') ? SYSTEMS : null, system: (room && system) || null, asked, room: !!room, full: os === 'full', refused: os === 'refused', limits: limitsOf(a), sshKeys: sshKeys ?? '', notice: currentNotice(), rulesAccepted: rules === RULES };
+    return { panelVersion, systems: room && (os === '' || os === 'full') ? SYSTEMS : null, system: (room && system) || null, asked, room: !!room, full: os === 'full', refused: os === 'refused', limits: limitsOf(a), sshKeys: sshKeys ?? '', notice: currentNotice(), rulesAccepted: rules === RULES, lang };
   }
 
   acceptRules(req: SignedIn) {

@@ -8,19 +8,19 @@ import { toast } from '../ui.ts';
 import { Invitation } from './Invitation.tsx';
 import { passkeysSupported, signInWithPasskey } from './passkey.ts';
 import { SecondStep } from './SecondStep.tsx';
+import { t } from '../lang.ts';
 
 const SSO_ERRORS: Record<string, string> = {
-  not_found: "There's no account for this sign-in. Ask your provider to add you.",
-  not_admin: "This account isn't an administrator.",
-  email_unverified: "Your identity provider hasn't confirmed your email address, so it can't be matched to an account.",
-  no_email: "The identity provider didn't share an email address. The email scope must be allowed for this app.",
-  domain: "Single sign-on isn't allowed for your email domain.",
-  linked_other: 'Your account is already linked to a different single sign-on identity. Ask your provider to unlink it.',
-  denied: 'Sign-in was cancelled at the identity provider.',
-  expired: "The sign-in couldn't be completed in this browser. Please try again. If it keeps happening, "
-    + 'your administrator can see the reason in the activity log.',
-  unavailable: 'Single sign-on is unavailable right now. Try again later.',
-  failed: "Single sign-on didn't work. Please try again.",
+  not_found: t("There's no account for this sign-in. Ask your provider to add you."),
+  not_admin: t("This account isn't an administrator."),
+  email_unverified: t("Your identity provider hasn't confirmed your email address, so it can't be matched to an account."),
+  no_email: t("The identity provider didn't share an email address. The email scope must be allowed for this app."),
+  domain: t("Single sign-on isn't allowed for your email domain."),
+  linked_other: t('Your account is already linked to a different single sign-on identity. Ask your provider to unlink it.'),
+  denied: t('Sign-in was cancelled at the identity provider.'),
+  expired: t("The sign-in couldn't be completed in this browser. Please try again. If it keeps happening, your administrator can see the reason in the activity log."),
+  unavailable: t('Single sign-on is unavailable right now. Try again later.'),
+  failed: t("Single sign-on didn't work. Please try again."),
 };
 
 // Until the API says which ways to sign in there are, and if it cannot say: a password.
@@ -124,11 +124,11 @@ function Visit({ portal, brand, invitation, onSignedIn, options, typing, type }:
     <>
       <form id="login-form" className="login-box" noValidate hidden={step.at !== 'form'} ref={form} onSubmit={submit}>
         <Head portal={portal} brand={brand} />
-        <h1>{portal === 'admin' ? 'Administration' : 'Sign in'}</h1>
+        <h1>{portal === 'admin' ? 'Administration' : t('Sign in')}</h1>
         {passkey && (
           <button type="button" className="btn passkey-btn wide" disabled={asking} onClick={withPasskey}>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5 1.3 0 2.5.3 3.5.9" /><circle cx="17.5" cy="13.5" r="2.5" /><path d="M17.5 16v5l1.5-1.2M17.5 18.6l1.3 1" /></svg>
-            <span>Sign in with a passkey</span>
+            <span>{t('Sign in with a passkey')}</span>
           </button>
         )}
         {sso && (
@@ -137,16 +137,16 @@ function Visit({ portal, brand, invitation, onSignedIn, options, typing, type }:
             <span>{sso.label}</span>
           </a>
         )}
-        {behind && <button type="button" className="btn ghost wide password-btn" onClick={type}>Sign in with a password</button>}
-        {!sso && passkey && options.password && <div className="or-divider" role="separator"><span>or with your password</span></div>}
-        <label hidden={hide}>Email
+        {behind && <button type="button" className="btn ghost wide password-btn" onClick={type}>{t('Sign in with a password')}</button>}
+        {!sso && passkey && options.password && <div className="or-divider" role="separator"><span>{t('or with your password')}</span></div>}
+        <label hidden={hide}>{t('Email')}
           <input name="email" type="email" autoComplete="username" required />
         </label>
-        <label hidden={hide}>Password
+        <label hidden={hide}>{t('Password')}
           <input name="password" type="password" autoComplete="current-password" required />
         </label>
         <p id="login-error" className="form-error" role="alert">{error}</p>
-        <button type="submit" className={portal === 'admin' ? 'btn primary' : 'btn primary wide'} hidden={hide} disabled={sending}>Sign in</button>
+        <button type="submit" className={portal === 'admin' ? 'btn primary' : 'btn primary wide'} hidden={hide} disabled={sending}>{t('Sign in')}</button>
       </form>
       <div id="login-2fa" className="login-box" hidden={step.at === 'form'}>
         {step.at === 'second' && <SecondStep stage={step.stage} email={step.email} onSignedIn={signedIn} onRestart={restart} />}
@@ -154,7 +154,7 @@ function Visit({ portal, brand, invitation, onSignedIn, options, typing, type }:
           <Invitation
             token={step.token}
             onToSignIn={restart}
-            onAccepted={(email) => { type(); setStep({ at: 'form', email }); toast('Your password is set. Sign in now.'); }}
+            onAccepted={(email) => { type(); setStep({ at: 'form', email }); toast(t('Your password is set. Sign in now.')); }}
           />
         )}
       </div>

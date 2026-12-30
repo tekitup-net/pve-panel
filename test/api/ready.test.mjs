@@ -1,4 +1,5 @@
-// TekitUp: the owner is told by email when the system of a server is done, even with nobody on the page.
+// TekitUp: the emails that the panel sends by itself: a server that is ready, even with nobody on the page, and the
+// message for everybody when the admin asks. Each in the language of the person.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
@@ -47,4 +48,45 @@ test('a setup that ends: one email to the owner, and none while it goes on', asy
   assert.equal(stack.smtp.messages.length, 2);
   assert.match(stack.smtp.messages[1].subject, /^\[PVE Panel\] .+ is ready$/);
   assert.equal(setup(101), null);
+});
+
+test('the emails follow the language a person reads the panel in', async () => {
+  assert.equal((await lena.get('/api/account')).json.lang, null, 'not known before the page said it');
+  assert.equal((await lena.put('/api/language', { lang: 'de' })).status, 400);
+  assert.equal((await lena.put('/api/language', { lang: 'fr' })).status, 204);
+  assert.equal((await lena.get('/api/account')).json.lang, 'fr');
+  stack.smtp.messages.length = 0;
+  db.exec(`UPDATE vms SET setup = ${Math.floor(Date.now() / 1000) - 1000} WHERE vmid = 102`);
+  await waitFor(() => stack.smtp.messages.length >= 1, { what: 'the email in French' });
+  const [mail] = stack.smtp.messages;
+  assert.equal(mail.subject, '[PVE Panel] web est prêt');
+  assert.ok(mail.text.includes('Votre serveur est installé.') && mail.html.includes('Ouvrir le serveur') && mail.html.includes('Si le bouton ne marche pas'), mail.text);
+});
+
+test('the message for everybody goes by email only when the admin asks, to each in their language', async () => {
+  const admin = await stack.adminSession();
+  const text = 'Maintenance on 4 January from 14:00 to 15:00.\nYour servers <b>will</b> have no Internet for a few minutes.';
+  stack.smtp.messages.length = 0;
+  assert.deepEqual((await admin.put('/api/admin/settings/notice', { text })).json, { text }, 'shown, not sent');
+  assert.deepEqual((await admin.put('/api/admin/settings/notice', { text: '  ', email: true })).json, { text: '' }, 'nothing to send');
+  await sleep(500);
+  assert.equal(stack.smtp.messages.length, 0);
+
+  const sent = await admin.put('/api/admin/settings/notice', { text, email: true });
+  assert.deepEqual(sent.json, { text, emailed: 2 }, 'lena and the admin');
+  await waitFor(() => stack.smtp.messages.length >= 2, { what: 'the two emails' });
+  await sleep(300);
+  assert.equal(stack.smtp.messages.length, 2, 'one each');
+  const to = (address) => stack.smtp.messages.find((m) => m.to === address);
+  assert.equal(to('lena@example.com').subject, '[PVE Panel] Maintenance on 4 January from 14:00 to 15:00.', 'the first line');
+  assert.ok(to('lena@example.com').html.includes('Message de PVE Panel') && to('lena@example.com').html.includes('Ouvrir le panel'));
+  assert.ok(to('lena@example.com').html.includes('Your servers &lt;b&gt;will&lt;/b&gt; have no Internet') && to('lena@example.com').text.includes(stack.customerUrl), 'as text, with the address of the panel');
+  assert.ok(to('admin@example.com').html.includes('Message from PVE Panel') && to('admin@example.com').html.includes('Open the panel'));
+  assert.equal((await lena.get('/api/account')).json.notice, text);
+
+  // Email that is not set up: said at once, and the message on the panel stays as it was.
+  assert.equal((await admin.del('/api/admin/settings/email')).status, 204);
+  const refused = await admin.put('/api/admin/settings/notice', { text: 'Another message', email: true });
+  assert.equal(refused.status, 409, refused.text);
+  assert.equal((await admin.get('/api/admin/settings/notice')).json.text, text);
 });

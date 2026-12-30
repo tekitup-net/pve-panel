@@ -128,11 +128,11 @@ export class TicketsService {
   private write(req: SignedIn, ticket: Written, text: string, staff: boolean): void {
     db.prepare('INSERT INTO ticket_messages (ticket_id, author_id, staff, body) VALUES (?, ?, ?, ?)').run(ticket.id, req.account.id, staff ? 1 : 0, text.trim());
     this.setState(ticket.id, 'open');
-    const owner = one<{ email: string }>('SELECT email FROM users WHERE id = ?', ticket.user_id)!.email;
+    const { email: owner, lang } = one<{ email: string; lang: string | null }>('SELECT email, lang FROM users WHERE id = ?', ticket.user_id)!;
     const to = staff ? owner : config.support.email;
     if (!to || !emailConfigured()) return;
     // Not awaited: the message is kept whatever the mail server says.
-    sendMail({ to, ...ticketMessage({ id: ticket.id, subject: ticket.subject, body: text.trim(), staff, from: owner, vmid: ticket.vmid }) })
+    sendMail({ to, ...ticketMessage({ id: ticket.id, subject: ticket.subject, body: text.trim(), staff, from: owner, vmid: ticket.vmid, lang }) })
       .catch((err: Error) => req.log.warn({ err: err.message, ticket: ticket.id }, 'ticket email not sent'));
   }
 

@@ -1,7 +1,8 @@
 // The routes of the servers, for the panel of the persons. Each asks for a session (the guard of the application),
 // and each checks in its service that the server belongs to who asks, or is shared with them.
-import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query, Req } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Put, Query, Req } from '@nestjs/common';
 import { RouteConfig, RouteSchema } from '@nestjs/platform-fastify';
+import { db } from '../db.js';
 import type { SignedIn } from '../common/types.js';
 import type { ServerDetail, ServerLink, Snapshot, TaskStarted, TaskState, UsagePoint } from './detail.types.js';
 import { RequestsService, SIZE, SYSTEMS, type System } from './requests.service.js';
@@ -40,6 +41,14 @@ export class VmsController {
   @Get('account')
   account(@Req() req: SignedIn): Promise<Account> {
     return this.servers.account(req.account);
+  }
+
+  // TekitUp: the language the person reads the panel in, kept for the emails we send them.
+  @Put('language')
+  @HttpCode(204)
+  @RouteSchema({ body: { type: 'object', required: ['lang'], additionalProperties: false, properties: { lang: { enum: ['en', 'fr'] } } } })
+  language(@Req() req: SignedIn, @Body() sent: { lang: string }): void {
+    db.prepare('UPDATE users SET lang = ? WHERE id = ?').run(sent.lang, req.account.id);
   }
 
   @Post('rules')

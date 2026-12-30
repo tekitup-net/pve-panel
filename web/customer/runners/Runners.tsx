@@ -6,6 +6,8 @@ import type { Forge, NewRunner, RunnerList } from '../../../src/runners/runners.
 import { get, post } from '../../shared/api.ts';
 import { osIcon } from '../../shared/icons.ts';
 import { api, confirmAction, esc, fail, toast } from '../../shared/ui.ts';
+import { rich, t } from '../../shared/lang.ts';
+import { toSupport } from '../support/link.tsx';
 
 export interface RunnersProps {
   /** The list as it is now: the menu counts the runners. */
@@ -14,23 +16,24 @@ export interface RunnersProps {
 
 const EVERY = 5_000; // a runner comes online by itself
 
+// help: the menus of the forge, as the forge names them.
 interface ForgeInfo { label: string; icons: string[]; url: string; example: string; token: string; help: string }
 // url: what the forge wants, see web/customer/runner-setup.sh.
 // icons: their logos, in web/shared/icons.ts. help: where the forge gives the token.
 const FORGES: Record<Forge, ForgeInfo> = {
-  github: { label: 'GitHub', icons: ['github'], url: 'Repository', example: 'https://github.com/you/project', token: 'Registration token',
+  github: { label: 'GitHub', icons: ['github'], url: t('Repository'), example: 'https://github.com/you/project', token: t('Registration token'),
     help: 'Settings → Actions → Runners → New self-hosted runner' },
-  gitlab: { label: 'GitLab', icons: ['gitlab'], url: 'Address', example: 'https://gitlab.com', token: 'glrt-…',
+  gitlab: { label: 'GitLab', icons: ['gitlab'], url: t('Address'), example: 'https://gitlab.com', token: 'glrt-…',
     help: 'Settings → CI/CD → Runners → New project runner' },
-  forgejo: { label: 'Forgejo / Codeberg', icons: ['forgejo', 'codeberg'], url: 'Address', example: 'https://codeberg.org', token: 'Registration token',
+  forgejo: { label: 'Forgejo / Codeberg', icons: ['forgejo', 'codeberg'], url: t('Address'), example: 'https://codeberg.org', token: t('Registration token'),
     help: 'Settings → Actions → Runners → Create new runner' },
-  gitea: { label: 'Gitea', icons: ['gitea'], url: 'Address', example: 'https://gitea.com', token: 'Registration token',
+  gitea: { label: 'Gitea', icons: ['gitea'], url: t('Address'), example: 'https://gitea.com', token: t('Registration token'),
     help: 'Settings → Actions → Runners → Create new runner' },
 };
 // provision-fr-mlh1 writes the state: one that this page does not know yet shows as it is.
 const STATES: Record<string, [look: string, words: string]> = {
-  asked: ['pill-busy', 'Waiting for a machine…'], starting: ['pill-busy', 'Starting, a few minutes…'], online: ['pill-running', 'Online'],
-  failed: ['pill-failed', 'Failed'], deleting: ['pill-busy', 'Deleting…'],
+  asked: ['pill-busy', t('Waiting for a machine…')], starting: ['pill-busy', t('Starting, a few minutes…')], online: ['pill-running', t('Online')],
+  failed: ['pill-failed', t('Failed')], deleting: ['pill-busy', t('Deleting…')],
 };
 
 /** The logos of a forge as icons.ts draws them, and its name for who does not see them. */
@@ -46,11 +49,11 @@ export function Runners({ seen }: RunnersProps) {
   useEffect(() => { if (list.data) seen(list.data); }, [list.data]);
   useEffect(() => { if (list.error) fail(list.error); }, [list.errorUpdatedAt]);
 
-  if (!list.data) return <div className="detail-inner"><p className="muted">Loading…</p></div>;
+  if (!list.data) return <div className="detail-inner"><p className="muted">{t('Loading…')}</p></div>;
   const { runners, max, member } = list.data;
 
   const remove = async (id: number) => {
-    if (!await confirmAction('Delete this runner? Its machine is erased. Remove it in your forge too: it stays there as "offline".', 'Delete')) return;
+    if (!await confirmAction(t('Delete this runner? Its machine is erased. Remove it in your forge too: it stays there as "offline".'), t('Delete'))) return;
     try {
       await api(`/api/runners/${id}`, { method: 'DELETE' });
       await list.refetch();
@@ -61,15 +64,15 @@ export function Runners({ seen }: RunnersProps) {
     <div className="detail-inner">
       <div className="detail-head">
         <div>
-          <h1>CI runners</h1>
-          <p className="muted plan-line">Your own CI machine: 2 cores, 4 GB, 30 GB disk, Docker.</p>
+          <h1>{t('CI runners')}</h1>
+          <p className="muted plan-line">{t('Your own CI machine: 2 cores, 4 GB, 30 GB disk, Docker.')}</p>
         </div>
       </div>
       <div id="runner-list">
         {runners.length ? (
           <div className="table-wrap">
             <table className="table runner-table">
-              <thead><tr><th>Forge</th><th>Project</th><th>State</th><th>Started</th><th><span className="sr-only">Delete</span></th></tr></thead>
+              <thead><tr><th>{t('Forge')}</th><th>{t('Project')}</th><th>{t('State')}</th><th>{t('Started')}</th><th><span className="sr-only">{t('Delete')}</span></th></tr></thead>
               <tbody>
                 {runners.map((r) => (
                   <tr key={r.id}>
@@ -81,20 +84,20 @@ export function Runners({ seen }: RunnersProps) {
                     </td>
                     <td className="muted">{new Date(`${r.createdAt.replace(' ', 'T')}Z`).toLocaleDateString()}</td>
                     <td className="actions">
-                      {r.state !== 'deleting' && <button className="btn danger" data-delete-runner={r.id} onClick={() => remove(r.id)}>Delete</button>}
+                      {r.state !== 'deleting' && <button className="btn danger" data-delete-runner={r.id} onClick={() => remove(r.id)}>{t('Delete')}</button>}
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
-        ) : <p className="muted">No runners yet.</p>}
+        ) : <p className="muted">{t('No runners yet.')}</p>}
       </div>
-      <h2 className="h2">Start a runner</h2>
+      <h2 className="h2">{t('Start a runner')}</h2>
       <div id="runner-new">
-        {!member ? <p className="muted">Your account is not on our list of members: ask us in <a href="#support">Support</a> to be added.</p>
-          : !max ? <p className="muted">CI runners are not open for your account yet: ask us in <a href="#support">Support</a>.</p>
-            : runners.length >= max ? <p className="muted">You have {runners.length} of {max} runner{max === 1 ? '' : 's'}. Delete one to start another.</p>
+        {!member ? <p className="muted">{rich('Your account is not on our list of members: ask us in <a>Support</a> to be added.', { a: toSupport })}</p>
+          : !max ? <p className="muted">{rich('CI runners are not open for your account yet: ask us in <a>Support</a>.', { a: toSupport })}</p>
+            : runners.length >= max ? <p className="muted">{max === 1 ? t('You have 1 of 1 runner. Delete one to start another.') : t('You have {n} of {max} runners. Delete one to start another.', { n: runners.length, max })}</p>
               : <RunnerForm refresh={list.refetch} />}
       </div>
     </div>
@@ -117,7 +120,7 @@ function RunnerForm({ refresh }: { refresh(): Promise<unknown> }) {
     setBusy(true);
     try {
       await post('/api/runners', { forge, url: String(typed.get('url')).trim(), token: String(typed.get('token')).trim() } satisfies NewRunner);
-      toast('The runner is starting. It is online in a few minutes.');
+      toast(t('The runner is starting. It is online in a few minutes.'));
       form.reset();
       setForge('github');
       await refresh();
@@ -131,7 +134,7 @@ function RunnerForm({ refresh }: { refresh(): Promise<unknown> }) {
   return (
     <>
       <form id="runner-form" className="runner-form" noValidate autoComplete="off" onSubmit={submit}>
-        <div className="choices" role="radiogroup" aria-label="Forge">
+        <div className="choices" role="radiogroup" aria-label={t('Forge')}>
           {(Object.keys(FORGES) as Forge[]).map((id, i) => (
             <label key={id} className="choice">
               <input type="radio" name="forge" value={id} defaultChecked={!i} onChange={() => setForge(id)} />
@@ -145,12 +148,12 @@ function RunnerForm({ refresh }: { refresh(): Promise<unknown> }) {
           <input name="url" type="url" required maxLength={300} spellCheck={false} placeholder={example} />
         </label>
         <label>
-          Token
+          {t('Token')}
           <input name="token" required maxLength={300} spellCheck={false} autoComplete="off" placeholder={token} />
           <span className="hint" id="runner-help">{help}</span>
         </label>
-        <div className="row"><button className="btn primary" disabled={busy}>Start the runner</button></div>
-        <p className="hint">For private projects only.</p>
+        <div className="row"><button className="btn primary" disabled={busy}>{t('Start the runner')}</button></div>
+        <p className="hint">{t('For private projects only.')}</p>
       </form>
       <p id="runner-error" className="form-error" role="alert">{error}</p>
     </>

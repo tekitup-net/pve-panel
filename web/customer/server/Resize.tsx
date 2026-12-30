@@ -6,6 +6,7 @@ import { get, post } from '../../shared/api.ts';
 import { Icon } from '../../shared/Icon.tsx';
 import { confirmAction, fail, toast } from '../../shared/ui.ts';
 import { MEMORY_STEPS_MB, coresOf, gbOf } from './words.ts';
+import { t } from '../../shared/lang.ts';
 
 // What provision-fr-mlh1 accepts for one server.
 const MOST: Size = { cores: 16, memoryMb: 65536, diskGb: 500 };
@@ -25,7 +26,7 @@ export function Resize({ vm, reopen }: { vm: ServerDetail; reopen(): Promise<voi
   const [error, setError] = useState('');
   const [sending, setSending] = useState(false);
 
-  if (!quota.data) return <div className="detail-inner"><p className="muted">Loading…</p></div>;
+  if (!quota.data) return <div className="detail-inner"><p className="muted">{t('Loading…')}</p></div>;
   const { limits, usage } = quota.data;
   const max = {
     cores: Math.max(cur.cores, Math.min(MOST.cores, limits.cores - usage.cores + cur.cores)),
@@ -46,12 +47,12 @@ export function Resize({ vm, reopen }: { vm: ServerDetail; reopen(): Promise<voi
     if (asked.cores !== cur.cores) body.cores = asked.cores;
     if (asked.memoryMb !== cur.memoryMb) body.memoryMb = asked.memoryMb;
     if (asked.diskGb !== cur.diskGb) body.diskGb = asked.diskGb;
-    if (!Object.keys(body).length) { setError('Nothing changed.'); return; }
-    if (body.diskGb && !(await confirmAction(`Grow the disk to ${asked.diskGb} GB? Disks can't be made smaller again.`, 'Grow disk'))) return;
+    if (!Object.keys(body).length) { setError(t('Nothing changed.')); return; }
+    if (body.diskGb && !(await confirmAction(t('Grow the disk to {n} GB? Disks can\'t be made smaller again.', { n: asked.diskGb }), t('Grow disk')))) return;
     setSending(true);
     try {
       const { asked: later } = await post<{ asked?: boolean }>(`/api/vms/${vm.vmid}/resize`, body);
-      toast(later ? 'Changing the size. This takes about a minute.' : 'Size changed.');
+      toast(later ? t('Changing the size. This takes about a minute.') : t('Size changed.'));
       await reopen();
     } catch (err) {
       setError((err as Error).message);
@@ -64,37 +65,37 @@ export function Resize({ vm, reopen }: { vm: ServerDetail; reopen(): Promise<voi
       <button className="link-btn" data-back-to-server="" onClick={() => reopen()}><Icon name="back" size={16} /><span>{vm.name}</span></button>
       <div className="detail-head">
         <div>
-          <h1>Change size of {vm.name}</h1>
-          <p className="muted plan-line">Now: {coresOf(cur.cores)}, {gbOf(cur.memoryMb)} memory, {cur.diskGb} GB disk.
-            Your quota allows this server up to {max.cores} cores, {gbOf(max.memoryMb)} memory and {max.diskGb} GB disk.</p>
+          <h1>{t('Change size of {name}', { name: vm.name })}</h1>
+          <p className="muted plan-line">{t('Now: {cores}, {memory} memory, {disk} GB disk.', { cores: coresOf(cur.cores), memory: gbOf(cur.memoryMb), disk: cur.diskGb })}{' '}
+            {t('Your quota allows this server up to {cores} cores, {memory} memory and {disk} GB disk.', { cores: max.cores, memory: gbOf(max.memoryMb), disk: max.diskGb })}</p>
         </div>
       </div>
       <form id="resize-form" className="create-form" noValidate onSubmit={submit}>
         <fieldset>
-          <legend>New size</legend>
+          <legend>{t('New size')}</legend>
           <div className="grid-3">
-            <label>CPU cores
+            <label>{t('CPU cores')}
               <input name="cores" type="number" min="1" max={max.cores} defaultValue={cur.cores} required />
             </label>
-            <label>Memory
+            <label>{t('Memory')}
               <select name="memoryMb" defaultValue={cur.memoryMb}>
-                {steps.map((m) => <option key={m} value={m}>{gbOf(m)}{m === cur.memoryMb ? ' (now)' : ''}</option>)}
+                {steps.map((m) => <option key={m} value={m}>{gbOf(m)}{m === cur.memoryMb ? ` ${t('(now)')}` : ''}</option>)}
               </select>
             </label>
-            <label>Disk (GB)
+            <label>{t('Disk (GB)')}
               <input name="diskGb" type="number" min={cur.diskGb} max={max.diskGb} defaultValue={cur.diskGb} required />
-              <span className="hint">Can only grow; this can't be undone.</span>
+              <span className="hint">{t('Can only grow; this can\'t be undone.')}</span>
             </label>
           </div>
           <p className="muted small">{vm.status === 'running'
-            ? 'Nothing is erased. The new CPU and memory wait until you restart the server in this panel, when you want.'
-            : 'The server is stopped; the new size applies when you start it.'}</p>
-          <p className="muted small">Linux cloud images use new disk space automatically after the next restart.</p>
+            ? t('Nothing is erased. The new CPU and memory wait until you restart the server in this panel, when you want.')
+            : t('The server is stopped; the new size applies when you start it.')}</p>
+          <p className="muted small">{t('Linux cloud images use new disk space automatically after the next restart.')}</p>
         </fieldset>
         <p id="resize-error" className="form-error" role="alert">{error}</p>
         <div className="row">
-          <button className="btn primary" id="resize-submit" disabled={sending}>Apply</button>
-          <button type="button" className="btn ghost" data-back-to-server="" onClick={() => reopen()}>Cancel</button>
+          <button className="btn primary" id="resize-submit" disabled={sending}>{t('Apply')}</button>
+          <button type="button" className="btn ghost" data-back-to-server="" onClick={() => reopen()}>{t('Cancel')}</button>
         </div>
       </form>
     </div>

@@ -1,6 +1,7 @@
 import type RFB from '@novnc/novnc';
 import type { Terminal } from '@xterm/xterm';
 import '../shared/icons.ts'; // the theme
+import { fromServer, t } from '../shared/lang.ts';
 
 /** What POST /api/vms/:vmid/console answers (src/console/console.ts): a text console, or a screen for noVNC. */
 interface Opened {
@@ -31,14 +32,14 @@ function setState(text: string, cls = '') {
 }
 
 async function connect() {
-  setState('Connecting…', 'busy');
+  setState(t('Connecting…'), 'busy');
   const res = await fetch(`/api/vms/${vmid}/console`, { method: 'POST', credentials: 'same-origin' });
   const data: Opened = await res.json().catch(() => ({}));
-  if (!res.ok) return setState(data.error || 'Could not open the console');
+  if (!res.ok) return setState(data.error ? fromServer(data.error) : t('Could not open the console'));
 
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';
   const url = `${proto}://${location.host}/api/console/${data.session}`;
-  if (data.terminal) return openTerminal(url, data.name || `Server ${vmid}`, data.ssh, data.nixos);
+  if (data.terminal) return openTerminal(url, data.name || t('Server {vmid}', { vmid }), data.ssh, data.nixos);
   const password = data.password ?? '';
   const novnc = await import('@novnc/novnc');
   const shown = rfb = new novnc.default(screen, url, { credentials: { password } });
@@ -46,21 +47,21 @@ async function connect() {
   shown.resizeSession = false;
 
   shown.addEventListener('connect', () => {
-    setState(data.name || `Server ${vmid}`, 'running');
+    setState(data.name || t('Server {vmid}', { vmid }), 'running');
     document.title = `Console – ${data.name || vmid}`;
     cad.disabled = false;
     paste.disabled = !navigator.clipboard?.readText;
     shown.focus();
   });
   shown.addEventListener('disconnect', (e) => {
-    setState((e as CustomEvent<{ clean: boolean }>).detail.clean ? 'Disconnected' : 'Connection lost');
+    setState((e as CustomEvent<{ clean: boolean }>).detail.clean ? t('Disconnected') : t('Connection lost'));
     reconnect.hidden = false;
     cad.disabled = paste.disabled = true;
   });
   shown.addEventListener('credentialsrequired', () => shown.sendCredentials({ password }));
 }
 
-// The same as /etc/motd in student-vendor.yaml of tiu-nix-config, which only an SSH session shows:
+// The same as /etc/motd in student-vendor.yaml of tiu-nix-config, which only an SSH session shows, and in English as it is:
 // the console opens its own when the server starts, long before somebody looks at it.
 const welcome = (ssh: string, nixos: boolean | undefined) => `
 TekitUp - your educational sandbox
@@ -152,7 +153,7 @@ async function openTerminal(url: string, name: string, ssh: string | null | unde
     shown.write(ssh && clear && prompt && !/\x1b\[\d*;?\d*H/.test(prompt) ? clear + welcome(ssh, nixos) + prompt : redrawn);
   }
   socket.addEventListener('close', ({ code }) => {
-    setState(code === 4002 ? 'Opened in another window' : 'Disconnected');
+    setState(code === 4002 ? t('Opened in another window') : t('Disconnected'));
     reconnect.hidden = false;
     paste.disabled = true;
   });

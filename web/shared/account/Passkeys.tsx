@@ -6,6 +6,7 @@ import type { NewPasskeyQuestion, Passkey, PasskeyAdded, PasskeyList } from '../
 import { get, post } from '../api.ts';
 import { friendly, passkeysSupported } from '../signin/passkey.ts';
 import { api, confirmAction, fail, promptText, toast } from '../ui.ts';
+import { lang, t } from '../lang.ts';
 
 // A name to propose, e.g. "Windows", "iPhone", "Mac"
 function deviceName() {
@@ -16,10 +17,10 @@ function deviceName() {
   if (/Mac OS X/.test(ua)) return 'Mac';
   if (/Windows/.test(ua)) return 'Windows';
   if (/Linux/.test(ua)) return 'Linux';
-  return 'Passkey';
+  return t('Passkey');
 }
 
-const when = (time: string | null) => (time ? new Date(`${time.replace(' ', 'T')}Z`).toLocaleDateString() : 'never');
+const when = (time: string | null) => (time ? new Date(`${time.replace(' ', 'T')}Z`).toLocaleDateString(lang) : t('never'));
 const one = (id: string) => `/api/account/passkeys/${encodeURIComponent(id)}`;
 
 export function Passkeys() {
@@ -33,10 +34,10 @@ export function Passkeys() {
     // A session of more than 15 minutes must show the password again: a stolen session cannot add its own passkey.
     let asked = await post<NewPasskeyQuestion>('/api/account/passkeys/options', {}).catch((err: Error) => err);
     if (asked instanceof Error) {
-      if (!/password/i.test(asked.message)) return fail(asked);
-      const password: string | null = await promptText('Confirm with your password to add a passkey.', {
-        type: 'password', okLabel: 'Continue', minLength: 1,
-        hint: 'You signed in a while ago. This makes sure it is really you.',
+      if (!/password|mot de passe/i.test(asked.message)) return fail(asked); // the server asks for the password again
+      const password: string | null = await promptText(t('Confirm with your password to add a passkey.'), {
+        type: 'password', okLabel: t('Continue'), minLength: 1,
+        hint: t('You signed in a while ago. This makes sure it is really you.'),
       });
       if (!password) return;
       try { asked = await post<NewPasskeyQuestion>('/api/account/passkeys/options', { password }); } catch (err) { return fail(err); }
@@ -45,56 +46,55 @@ export function Passkeys() {
     try {
       response = await startRegistration({ optionsJSON: asked.options });
     } catch (err) {
-      const sentence = friendly(err, 'be created');
+      const sentence = friendly(err, "The passkey couldn't be created: {message}");
       if (sentence) toast(sentence, 'error');
       return;
     }
-    const name: string | null = await promptText('Name this passkey', {
-      value: deviceName(), okLabel: 'Save', minLength: 1,
-      hint: 'So you can tell your passkeys apart, e.g. "Laptop" or "YubiKey".',
+    const name: string | null = await promptText(t('Name this passkey'), {
+      value: deviceName(), okLabel: t('Save'), minLength: 1,
+      hint: t('So you can tell your passkeys apart, e.g. "Laptop" or "YubiKey".'),
     });
     try {
       const added = await post<PasskeyAdded>('/api/account/passkeys', { key: asked.key, response, name: name || deviceName() });
-      toast(`Passkey “${added.name}” added. Next time, choose “Sign in with a passkey”.`);
+      toast(t('Passkey “{name}” added. Next time, choose “Sign in with a passkey”.', { name: added.name }));
       list.refetch();
     } catch (err) { fail(err); }
   };
   const rename = async (p: Passkey) => {
-    const name: string | null = await promptText('New name for this passkey', { value: p.name, minLength: 1 });
+    const name: string | null = await promptText(t('New name for this passkey'), { value: p.name, okLabel: t('Save'), minLength: 1 });
     if (!name) return;
     try { await api(one(p.id), { method: 'PATCH', body: { name } }); list.refetch(); } catch (err) { fail(err); }
   };
   const remove = async (p: Passkey) => {
-    if (!(await confirmAction(`Remove the passkey “${p.name}”? You can no longer sign in with it.`, 'Remove'))) return;
-    try { await api(one(p.id), { method: 'DELETE' }); toast('Passkey removed'); list.refetch(); } catch (err) { fail(err); }
+    if (!(await confirmAction(t('Remove the passkey “{name}”? You can no longer sign in with it.', { name: p.name }), t('Remove')))) return;
+    try { await api(one(p.id), { method: 'DELETE' }); toast(t('Passkey removed')); list.refetch(); } catch (err) { fail(err); }
   };
 
   return (
     <section className="security-card passkeys-card">
       <div>
-        <h2 className="twofa-title">Passkeys {passkeys.length ? <span className="pill pill-running">{passkeys.length}</span> : <span className="pill">None</span>}</h2>
-        <p className="muted">Sign in with your fingerprint, face, device PIN or a security key instead of a password and code.
-          Passkeys can't be phished: they only work on this panel's address.</p>
-        {!available ? <p className="small warn-text">Passkeys need the panel to be opened by its domain name over https (or on localhost).</p>
-          : !passkeysSupported() && <p className="small warn-text">This browser can’t use passkeys here.</p>}
+        <h2 className="twofa-title">{t('Passkeys')} {passkeys.length ? <span className="pill pill-running">{passkeys.length}</span> : <span className="pill">{t('None')}</span>}</h2>
+        <p className="muted">{t('Sign in with your fingerprint, face, device PIN or a security key instead of a password and code. Passkeys can\'t be phished: they only work on this panel\'s address.')}</p>
+        {!available ? <p className="small warn-text">{t('Passkeys need the panel to be opened by its domain name over https (or on localhost).')}</p>
+          : !passkeysSupported() && <p className="small warn-text">{t('This browser can’t use passkeys here.')}</p>}
         {passkeys.length > 0 && (
           <ul className="passkey-list">
             {passkeys.map((p) => (
               <li key={p.id} data-passkey={p.id}>
                 <div>
                   <strong>{p.name}</strong>
-                  <span className="muted small">{p.synced ? 'Synced passkey' : 'This device or security key'} · added {when(p.createdAt)} · last used {when(p.lastUsedAt)}</span>
+                  <span className="muted small">{p.synced ? t('Synced passkey') : t('This device or security key')} · {t('added {date}', { date: when(p.createdAt) })} · {t('last used {date}', { date: when(p.lastUsedAt) })}</span>
                 </div>
                 <div className="row">
-                  <button className="btn ghost" data-rename-passkey="" onClick={() => rename(p)}>Rename</button>
-                  <button className="btn danger" data-remove-passkey="" onClick={() => remove(p)}>Remove</button>
+                  <button className="btn ghost" data-rename-passkey="" onClick={() => rename(p)}>{t('Rename')}</button>
+                  <button className="btn danger" data-remove-passkey="" onClick={() => remove(p)}>{t('Remove')}</button>
                 </div>
               </li>
             ))}
           </ul>
         )}
       </div>
-      <div className="row"><button className="btn primary" data-add-passkey="" disabled={!(available && passkeysSupported())} onClick={add}>Add a passkey</button></div>
+      <div className="row"><button className="btn primary" data-add-passkey="" disabled={!(available && passkeysSupported())} onClick={add}>{t('Add a passkey')}</button></div>
     </section>
   );
 }

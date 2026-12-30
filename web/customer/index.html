@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-languages="en fr">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -22,34 +22,34 @@
     <form method="dialog">
       <p id="confirm-text"></p>
       <div class="row end">
-        <button value="cancel" class="btn ghost">Cancel</button>
-        <button value="ok" id="confirm-ok" class="btn danger">Confirm</button>
+        <button value="cancel" class="btn ghost" data-t>Cancel</button>
+        <button value="ok" id="confirm-ok" class="btn danger" data-t>Confirm</button>
       </div>
     </form>
   </dialog>
   <!-- TekitUp: everybody accepts this once. Change RULES in src/vms/servers.service.ts with the text: everybody is asked again. -->
   <dialog id="rules">
     <form method="dialog">
-      <h2 class="h2">Usage rules</h2>
-      <p>TekitUp is a non-profit association. It lends you servers for free, to learn and for your own projects.
+      <h2 class="h2" data-t>Usage rules</h2>
+      <p data-t>TekitUp is a non-profit association. It lends you servers for free, to learn and for your own projects.
         To use them, you accept these rules.</p>
       <ol>
-        <li>You are responsible for everything that runs on your servers, also when you share them with someone.</li>
-        <li>Nothing illegal.</li>
-        <li>No cryptocurrency mining, and no selling or renting of your servers.</li>
-        <li>Keep them secure: software up to date, SSH keys or strong passwords.</li>
-        <li>For the security of the network, we record the connections of every server (time, addresses, ports and
+        <li data-t>You are responsible for everything that runs on your servers, also when you share them with someone.</li>
+        <li data-t>Nothing illegal.</li>
+        <li data-t>No cryptocurrency mining, and no selling or renting of your servers.</li>
+        <li data-t>Keep them secure: software up to date, SSH keys or strong passwords.</li>
+        <li data-t>For the security of the network, we record the connections of every server (time, addresses, ports and
           volume) for 1 year. We never record what they contain.</li>
-        <li>The service comes without any guarantee, and we make no backup of your servers: keep a copy of what
+        <li data-t>The service comes without any guarantee, and we make no backup of your servers: keep a copy of what
           matters to you.</li>
-        <li>We may suspend a server that breaks these rules, without notice, and keep it as evidence.</li>
+        <li data-t>We may suspend a server that breaks these rules, without notice, and keep it as evidence.</li>
       </ol>
-      <p class="muted">A question: the Support page · An abuse to report: abuse@tekitup.net ·
-        <a href="https://tekitup.net/mentions-legales.html#donnees" target="_blank" rel="noopener">Your data</a></p>
+      <p class="muted"><span data-t>A question: the Support page</span> · <span data-t>An abuse to report: abuse@tekitup.net</span> ·
+        <a href="https://tekitup.net/mentions-legales.html#donnees" target="_blank" rel="noopener" data-t>Your data</a></p>
       <div class="row end">
-        <button value="out" class="btn ghost" data-accept>Sign out</button>
-        <button value="ok" class="btn primary" data-accept>I accept</button>
-        <button value="read" class="btn" data-read>Close</button>
+        <button value="out" class="btn ghost" data-accept data-t>Sign out</button>
+        <button value="ok" class="btn primary" data-accept data-t>I accept</button>
+        <button value="read" class="btn" data-read data-t>Close</button>
       </div>
     </form>
   </dialog>
@@ -61,8 +61,8 @@
       </label>
       <p id="prompt-hint" class="muted small"></p>
       <div class="row end">
-        <button value="cancel" class="btn ghost" formnovalidate>Cancel</button>
-        <button value="ok" id="prompt-ok" class="btn primary">Save</button>
+        <button value="cancel" class="btn ghost" formnovalidate data-t>Cancel</button>
+        <button value="ok" id="prompt-ok" class="btn primary" data-t>Save</button>
       </div>
     </form>
   </dialog>

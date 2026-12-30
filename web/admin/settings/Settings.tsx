@@ -32,7 +32,7 @@ export function Settings({ me }: SettingsProps) {
   return (
     <div className="settings">
       <Head title="Settings" />
-      <NoticeCard notice={notice.data} saved={(now) => client.setQueryData(NOTICE, now)} />
+      <NoticeCard notice={notice.data} canEmail={email.data.configured} saved={(now) => client.setQueryData(NOTICE, now)} />
       <AppearanceCard appearance={appearance.data} saved={(now) => client.setQueryData(APPEARANCE, now)} />
       <EmailCards email={email.data} me={me} saved={(now) => client.setQueryData(EMAIL, now)} />
     </div>

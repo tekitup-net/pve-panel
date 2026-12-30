@@ -21,9 +21,13 @@ A member signs in with their school account, a password or a passkey, and gets f
 
 They also write to the association in **Support**, and read the answers there.
 
+The panel of the members is in English and in French: it follows the browser, and a button changes it.
+The emails a member gets follow it. To add a sentence, write it in English in `t('…')` and give its French
+in `web/shared/fr.ts`: a test fails when one is missing. The administration is in English only.
+
 An administrator manages the servers, the accounts and their limits, the list of members, the
-names and ports given out, the support requests, the notice shown to everyone, the colors and
-the outgoing mail. Every action is written in the activity log.
+names and ports given out, the support requests, the notice shown to everyone (and sent to them by
+email when asked), the colors and the outgoing mail. Every action is written in the activity log.
 
 ## How it works
 
