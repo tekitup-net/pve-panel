@@ -1,9 +1,10 @@
 // The activity log: who did what, newest first.
 import { useQuery } from '@tanstack/react-query';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import type { AuditLine } from '../../../src/admin/admin.types.ts';
 import { get } from '../../shared/api.ts';
 import { fail } from '../../shared/ui.js';
+import { Head } from '../Head.tsx';
 import { fresh, utc } from '../lists.ts';
 
 const ACTION_LABELS: Record<string, string> = {
@@ -152,31 +153,34 @@ function told(a: AuditLine) {
 
 export function Activity() {
   const audit = useQuery({ queryKey: ['admin', 'audit'], queryFn: () => get<AuditLine[]>('/api/admin/audit?limit=200'), ...fresh });
+  const [words, setWords] = useState('');
   useEffect(() => { if (audit.error) fail(audit.error); }, [audit.error]);
   if (!audit.data) return audit.isError ? null : <p className="muted">Loading…</p>;
 
+  // What a line says, as it is on screen: the filter reads the person, the action, the server and the address.
+  const lines = audit.data.map((a) => ({ a, ...told(a), what: ACTION_LABELS[a.action] ?? a.action }));
+  const q = words.trim().toLowerCase();
+  const rows = lines.filter((l) => !q || `${l.who} ${l.what} ${l.detail} ${l.a.vmid ?? ''} ${l.a.ip ?? ''}`.toLowerCase().includes(q));
+
   return (
     <>
-      <div className="section-head">
-        <p className="muted" style={{ margin: 0 }}>The last {audit.data.length} events, newest first.</p>
+      <Head title="Activity" line={<span id="audit-summary">The last {audit.data.length} events, newest first.</span>}>
+        <input type="search" id="audit-filter" className="filter" placeholder="Filter by person, action, server or address" aria-label="Filter events" value={words} onChange={(e) => setWords(e.target.value)} />
         <button className="btn" data-refresh-audit="" onClick={() => audit.refetch()}>Refresh</button>
-      </div>
+      </Head>
       <div className="table-wrap">
-        <table className="table">
+        <table className="table stack">
           <thead><tr><th>Time</th><th>Who</th><th>What</th><th>Server</th><th>IP address</th></tr></thead>
-          <tbody>
-            {audit.data.map((a) => {
-              const { who, detail } = told(a);
-              return (
-                <tr key={a.id} className={a.action.endsWith('_failed') ? 'row-warn' : undefined}>
-                  <td className="nowrap">{utc(a.createdAt).toLocaleString()}</td>
-                  <td>{who}</td>
-                  <td>{ACTION_LABELS[a.action] ?? a.action}{detail && <>{' '}<span className="muted">{detail}</span></>}</td>
-                  <td className="mono">{a.vmid ?? ''}</td>
-                  <td className="mono muted">{a.ip ?? ''}</td>
-                </tr>
-              );
-            })}
+          <tbody id="audit-rows">
+            {rows.length ? rows.map(({ a, who, what, detail }) => (
+              <tr key={a.id} className={a.action.endsWith('_failed') ? 'row-warn' : undefined}>
+                <td className="nowrap">{utc(a.createdAt).toLocaleString()}</td>
+                <td>{who}</td>
+                <td>{what}{detail && <>{' '}<span className="muted">{detail}</span></>}</td>
+                <td className="mono">{a.vmid ?? ''}</td>
+                <td className="mono muted">{a.ip ?? ''}</td>
+              </tr>
+            )) : <tr><td colSpan={5} className="muted">No event matches.</td></tr>}
           </tbody>
         </table>
       </div>

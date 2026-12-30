@@ -61,7 +61,7 @@ try {
   ok('menu: a count on each service', await h.textContent('#nav-overview .count') === '1' && await h.textContent('#nav-runners .count') === '1');
   // The admin gives one more, and that one fails.
   const ad = await open(st.adminUrl, ADMIN.email, ADMIN.password);
-  await ad.click('[data-admin-tab="users"]'); await ad.locator('tr:has-text("lena@epitech.example") [data-limits]').click();
+  await ad.click('#nav-customers'); await ad.click('tr:has-text("lena@epitech.example") a'); await ad.click('[data-customer] [data-limits]');
   await ad.waitForSelector('#limits[open] [name=maxRunners]');
   ok('admin: the number of runners in Limits', await ad.inputValue('#limits [name=maxRunners]') === '1'); await shot(ad, 'runners-limits');
   await ad.fill('#limits [name=maxRunners]', '2'); await ad.click('#limits button[value=ok]'); await ad.waitForFunction(() => !document.querySelector('#limits').open);
@@ -90,7 +90,7 @@ try {
   db.exec("DELETE FROM runners WHERE forge = 'gitlab'; UPDATE users SET max_runners = 2"); await h.waitForFunction(() => document.querySelectorAll('#runner-list tbody tr').length === 1);
   ok('script of the VM: served without a session', (await fetch(st.customerUrl + '/runner-setup.sh')).status === 200);
 
-  await ad.locator('tr:has-text("lena@epitech.example") [data-delete-user]').click(); await ad.waitForSelector('#delete-user[open]');
+  await ad.click('[data-customer] [data-delete-user]'); await ad.waitForSelector('#delete-user[open]');
   ok('admin: deleting the account says that its runner goes too', /1 CI runner, deleted with its machine/.test((await ad.locator('#du-plan').innerText()).replace(/\s+/g, ' '))); await shot(ad, 'runners-delete-account');
   await ad.locator('#delete-user button[value=cancel]').click();
 

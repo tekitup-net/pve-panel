@@ -1,20 +1,26 @@
-// The accounts: add one, see what each one uses, and what an admin may do with it.
+// The accounts: what each one uses, and one more behind "Add customer". A line opens the page of the account (Customer.tsx).
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { type FormEvent, Fragment, useEffect, useState } from 'react';
+import { type FormEvent, useEffect, useRef, useState } from 'react';
 import type { AdminServer, AdminUser, DeletionPlan, UserCreated } from '../../../src/admin/admin.types.ts';
 import { get, post } from '../../shared/api.ts';
 import { api, confirmAction, fail, generatePassword, promptText, toast } from '../../shared/ui.js';
+import { Icon } from '../../shared/Icon.tsx';
+import { Head } from '../Head.tsx';
 import { fresh, utc } from '../lists.ts';
+import { Customer, Marks, quota, TwoFactor } from './Customer.tsx';
 import { type Asked, Delete } from './Delete.tsx';
-import { gb, Limits } from './Limits.tsx';
+import { Dialog } from './Dialog.tsx';
+import { Limits } from './Limits.tsx';
 import { SignIn } from './SignIn.tsx';
 
 export interface CustomersProps {
+  /** The account whose page is open. null: the list. */
+  id: number | null;
   /** The admin who looks at the page: they cannot delete themselves, nor stop being an admin. */
   me: number;
-  /** The accounts as they are now: the tab counts those who are not members. */
+  /** The accounts as they are now: the menu counts those who are not members. */
   seenUsers(list: AdminUser[]): void;
-  /** Opens the tab Servers on the servers of this person. */
+  /** Opens the page Servers on the servers of this person. */
   showServers(email: string): void;
 }
 
@@ -23,7 +29,7 @@ interface Added { email: string; password: string | null; invited: boolean; invi
 
 const USERS = ['admin', 'users'];
 
-export function Customers({ me, seenUsers, showServers }: CustomersProps) {
+export function Customers({ id, me, seenUsers, showServers }: CustomersProps) {
   const client = useQueryClient();
   const users = useQuery({
     queryKey: USERS,
@@ -34,7 +40,8 @@ export function Customers({ me, seenUsers, showServers }: CustomersProps) {
   });
   const email = useQuery({ queryKey: ['admin', 'settings', 'email'], queryFn: () => get<{ configured: boolean }>('/api/admin/settings/email'), ...fresh });
   const [added, setAdded] = useState<Added | null>(null);
-  const [forms, setForms] = useState(0);
+  const [adding, setAdding] = useState(false);
+  const [words, setWords] = useState('');
   const [sending, setSending] = useState<number | null>(null);
   const [limits, setLimits] = useState<AdminUser | null>(null);
   const [signIn, setSignIn] = useState<AdminUser | null>(null);
@@ -42,6 +49,17 @@ export function Customers({ me, seenUsers, showServers }: CustomersProps) {
   useEffect(() => { if (users.data) seenUsers(users.data); }, [users.data]);
   const error = users.error ?? email.error;
   useEffect(() => { if (error) fail(error); }, [error]);
+  const open = id === null ? undefined : users.data?.find((u) => u.id === id);
+  // An account that is gone while its page is open, such as one that was deleted: the list.
+  useEffect(() => { if (id !== null && users.data && !open) location.replace('#customers'); }, [id, users.data, open]);
+  // What was said once about a new account, with its password, is not said again on the way back.
+  useEffect(() => { if (id !== null) setAdded(null); }, [id]);
+  // A page that opens, and the list after it: as they are now. Not when the menu opens the list: it was just asked.
+  const opening = useRef(true);
+  useEffect(() => {
+    if (!opening.current) users.refetch();
+    opening.current = false;
+  }, [id]);
   if (!users.data || !email.data) return error ? null : <p className="muted">Loading…</p>;
 
   const reload = () => users.refetch();
@@ -58,7 +76,7 @@ export function Customers({ me, seenUsers, showServers }: CustomersProps) {
     } catch (err) { fail(err); }
     setSending(null);
   };
-  // TekitUp: the same list as the Members tab.
+  // TekitUp: the same list as the page Members.
   const approve = async (u: AdminUser) => {
     if (!await confirmAction(`Add ${u.email} to the list of members? They can then create servers.`, 'Approve')) return;
     try {
@@ -102,25 +120,40 @@ export function Customers({ me, seenUsers, showServers }: CustomersProps) {
   const copy = (password: string) => navigator.clipboard?.writeText(password)
     .then(() => toast('Password copied'))
     .catch(() => toast('Copy failed. Select the password and copy it manually.', 'error'));
-  const dismiss = <button className="btn ghost" data-dismiss-note="" onClick={() => setAdded(null)}>Dismiss</button>;
+  const dialogs = (
+    <>
+      <Limits user={limits} close={() => setLimits(null)} reload={reload} />
+      <SignIn user={signIn} close={() => setSignIn(null)} reload={reload} />
+      <Delete asked={asked} close={() => setAsked(null)} reload={reload} />
+    </>
+  );
+  if (id !== null) {
+    return open ? (
+      <>
+        <Customer
+          user={open} self={open.id === me} canInvite={email.data.configured} sending={sending === open.id}
+          approve={approve} resend={resend} reset={reset} toggleAdmin={toggleAdmin} askDelete={askDelete}
+          limits={setLimits} signIn={setSignIn} showServers={showServers}
+        />
+        {dialogs}
+      </>
+    ) : null;
+  }
 
+  const dismiss = <button className="btn ghost" data-dismiss-note="" onClick={() => setAdded(null)}>Dismiss</button>;
+  const q = words.trim().toLowerCase();
+  const rows = users.data.filter((u) => u.email.toLowerCase().includes(q));
   return (
     <>
-      <h2 className="h2">Add a customer</h2>
-      <AddForm
-        key={forms}
-        canInvite={email.data.configured}
-        done={async (account) => {
-          await users.refetch({ throwOnError: true });
-          setAdded(account);
-          setForms((n) => n + 1);
-        }}
-      />
+      <Head title="Customers" line={<span id="user-summary">{users.data.length} account{users.data.length === 1 ? '' : 's'}, {users.data.filter((u) => u.isAdmin).length} with administrator rights.</span>}>
+        <input type="search" id="user-filter" className="filter" placeholder="Filter by email" aria-label="Filter customers" value={words} onChange={(e) => setWords(e.target.value)} />
+        <button className="btn primary" data-add-user="" onClick={() => setAdding(true)}><Icon name="plus" /><span>Add customer</span></button>
+      </Head>
       {added?.inviteError ? (
         <div className="notice warn" role="status">
           <p>Added <strong>{added.email}</strong>, but the invitation couldn't be sent:{' '}
             {added.inviteError}</p>
-          <p className="small">Fix the email settings, then use <strong>Resend invitation</strong> in the list below.</p>
+          <p className="small">Fix the email settings, then use <strong>Resend invitation</strong> on the page of the account.</p>
           <div className="row">{dismiss}</div>
         </div>
       ) : added?.invited ? (
@@ -138,69 +171,48 @@ export function Customers({ me, seenUsers, showServers }: CustomersProps) {
           </div>
         </div>
       )}
-
-      <h2 className="h2">Customers</h2>
       <div className="table-wrap">
-        <table className="table">
-          <thead><tr><th>Email</th><th>Role</th><th>2FA</th><th>Servers</th><th>Quota used</th><th>Added</th><th><span className="sr-only">Actions</span></th></tr></thead>
-          <tbody>
-            {users.data.map((u) => {
-              const self = u.id === me;
-              return (
-                <Fragment key={u.id}>
-                  <tr data-user={u.id}>
-                    <td>
-                      {u.email}
-                      {self && <> <span className="muted">(you)</span></>}
-                      {u.notListed && <> <span className="tag warn" title="They signed in and are not in the list of members: no server">not in the list</span></>}
-                      {u.ssoLinked && <> <span className="tag" title="Linked to single sign-on">SSO</span></>}
-                      {u.passkeyCount > 0 && <> <span className="tag" title={`${u.passkeyCount} passkey${u.passkeyCount > 1 ? 's' : ''}`}>Passkey</span></>}
-                      {u.invite?.status === 'pending' ? <> <span className="tag" title={`Link valid until ${new Date(u.invite.expires).toLocaleString()}`}>Invitation pending</span></>
-                        : u.invite?.status === 'expired' ? <> <span className="tag warn">Invitation expired</span></>
-                          : u.invite?.status === 'sent' && <> <span className="tag">Invited</span></>}
-                    </td>
-                    <td>{u.isAdmin ? 'Administrator' : 'Customer'}</td>
-                    <td>{u.totpEnabled ? <><span className="pill pill-running">On</span>{u.totpRequired && <> <span className="muted small">required</span></>}</>
-                      : u.totpRequired ? <span className="pill pill-busy" title="Set up at the next sign-in">Required</span>
-                        : <span className="pill">Off</span>}</td>
-                    <td>{u.servers ? <button className="linklike" data-show-servers={u.email} onClick={() => showServers(u.email)}>{u.servers}</button> : '0'}</td>
-                    <td className="small">{u.isAdmin && !u.servers ? <span className="muted">–</span>
-                      : `${u.usage?.cores ?? 0}/${u.maxCores} cores, ${+((u.usage?.memoryMb ?? 0) / 1024).toFixed(1)}/${gb(u.maxMemoryMb)}, ${u.usage?.diskGb ?? 0}/${u.maxDiskGb} GB disk`}</td>
-                    <td className="muted">{utc(u.createdAt).toLocaleDateString()}</td>
-                    <td className="actions">
-                      {u.deleting ? (u.deletionError ? (
-                        <>
-                          <span className="pill pill-failed" title={u.deletionError}>Deletion failed</span>{' '}
-                          <button className="btn danger" data-delete-user="" onClick={() => askDelete(u)}>Retry</button>
-                        </>
-                      ) : <span className="pill pill-busy">Deleting…</span>) : (
-                        <>
-                          {u.invite && email.data.configured && <><button className="btn" data-resend-invite="" disabled={sending === u.id} onClick={() => resend(u)}>Resend invitation</button>{' '}</>}
-                          {u.notListed && <><button className="btn primary" data-approve="" onClick={() => approve(u)}>Approve</button>{' '}</>}
-                          <button className="btn" data-limits="" onClick={() => setLimits(u)}>Limits</button>{' '}
-                          <button className="btn" data-twofa="" onClick={() => setSignIn(u)}>Sign-in</button>{' '}
-                          <button className="btn" data-reset="" onClick={() => reset(u)}>Reset password</button>
-                          {!self && <> <button className="btn" data-toggle-admin="" onClick={() => toggleAdmin(u)}>{u.isAdmin ? 'Remove admin' : 'Make admin'}</button></>}
-                          {!self && <> <button className="btn danger" data-delete-user="" onClick={() => askDelete(u)}>Delete</button></>}
-                        </>
-                      )}
-                    </td>
-                  </tr>
-                  {u.deleting && u.deletionError && <tr className="row-warn"><td colSpan={7} className="small">Deleting {u.email} stopped: {u.deletionError}</td></tr>}
-                </Fragment>
-              );
-            })}
+        <table className="table open-rows stack">
+          <thead><tr><th>Email</th><th>Role</th><th className="wide-only">2FA</th><th className="wide-only">Servers</th><th className="wide-only">Quota used</th><th className="wide-only">Added</th><th><span className="sr-only">To do</span></th></tr></thead>
+          <tbody id="user-rows">
+            {rows.length ? rows.map((u) => (
+              <tr key={u.id} data-user={u.id} onClick={(e) => { if (!(e.target as Element).closest('button')) location.hash = `#customers-${u.id}`; }}>
+                <td>
+                  <a href={`#customers-${u.id}`}>{u.email}</a>
+                  {u.id === me && <> <span className="muted">(you)</span></>}
+                  <Marks user={u} />
+                </td>
+                <td>{u.isAdmin ? 'Administrator' : 'Customer'}</td>
+                <td className="wide-only"><TwoFactor user={u} /></td>
+                <td className="wide-only">{u.servers ? <button className="linklike" data-show-servers={u.email} onClick={() => showServers(u.email)}>{u.servers}</button> : '0'}</td>
+                <td className="small wide-only">{quota(u) ?? <span className="muted">–</span>}</td>
+                <td className="muted wide-only">{utc(u.createdAt).toLocaleDateString()}</td>
+                <td className="actions">
+                  {u.deleting ? (u.deletionError ? <span className="pill pill-failed" title={u.deletionError}>Deletion failed</span> : <span className="pill pill-busy">Deleting…</span>)
+                    : u.notListed && <button className="btn primary" data-approve="" onClick={() => approve(u)}>Approve</button>}
+                </td>
+              </tr>
+            )) : <tr><td colSpan={7} className="muted">No customer matches.</td></tr>}
           </tbody>
         </table>
       </div>
-      <Limits user={limits} close={() => setLimits(null)} reload={reload} />
-      <SignIn user={signIn} close={() => setSignIn(null)} reload={reload} />
-      <Delete asked={asked} close={() => setAsked(null)} reload={reload} />
+      <Dialog id="add-user" open={adding} closed={() => setAdding(false)}>
+        {adding && (
+          <AddForm
+            canInvite={email.data.configured}
+            done={async (account) => {
+              await users.refetch({ throwOnError: true });
+              setAdded(account);
+            }}
+          />
+        )}
+      </Dialog>
+      {dialogs}
     </>
   );
 }
 
-/** The form above the list. It is made anew after each account, so it is empty again. */
+/** The form of the dialog "Add customer". It is made anew each time the dialog opens, and stays with what was typed when the panel refuses. */
 function AddForm({ canInvite, done }: { canInvite: boolean; done(account: Added): Promise<void> }) {
   const [password, setPassword] = useState('');
   // The password that Generate wrote: shown as text, and said once more when the account is there.
@@ -209,6 +221,7 @@ function AddForm({ canInvite, done }: { canInvite: boolean; done(account: Added)
   const [busy, setBusy] = useState(false);
   const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    const dialog = e.currentTarget.closest('dialog');
     const form = new FormData(e.currentTarget);
     const email = String(form.get('email')).trim();
     setBusy(true);
@@ -217,14 +230,16 @@ function AddForm({ canInvite, done }: { canInvite: boolean; done(account: Added)
         email, password: invite ? undefined : password, isAdmin: form.has('isAdmin'), requireTotp: form.has('requireTotp'), invite,
       });
       await done({ email, password: !invite && made === password ? password : null, invited: r.invited, inviteError: r.inviteError });
+      dialog?.close();
     } catch (err) {
       fail(err);
       setBusy(false);
     }
   };
   return (
-    <form id="user-form" className="user-form" autoComplete="off" onSubmit={submit}>
-      <label>Email <input name="email" type="email" required maxLength={254} /></label>
+    <form id="user-form" className="limits-form" autoComplete="off" onSubmit={submit}>
+      <h2 className="h2">Add a customer</h2>
+      <label>Email <input name="email" type="email" required maxLength={254} autoFocus /></label>
       <label id="pw-field" hidden={invite}>Password{' '}
         <span className="with-button">
           <input
@@ -241,23 +256,24 @@ function AddForm({ canInvite, done }: { canInvite: boolean; done(account: Added)
           <button type="button" className="btn" data-generate="" onClick={() => { const pw = generatePassword(); setPassword(pw); setMade(pw); }}>Generate</button>
         </span>
       </label>
-      <button className="btn primary" disabled={busy}>Add customer</button>
-      <label className="check">
-        <input type="checkbox" name="isAdmin" />
-        <span>Administrator <span className="muted">Can open this area and manage all customers and servers.</span></span>
-      </label>
       <label className="check">
         <input type="checkbox" name="invite" disabled={!canInvite} checked={invite} onChange={(e) => setInvite(e.target.checked)} />
         <span>Send an invitation email
-          <span className="muted">{canInvite
-            ? 'The user gets an email with the panel address and a personal link to set their own password (valid 3 days). No password needed here.'
-            : 'Set up email in the Settings tab to invite users by email.'}</span>
+          <span className="muted">{canInvite ? 'They choose their own password with a link, valid 3 days.' : 'Set up email in Settings first.'}</span>
         </span>
       </label>
       <label className="check">
         <input type="checkbox" name="requireTotp" />
-        <span>Require two-factor authentication <span className="muted">The user sets up an authenticator app at the first sign-in, before they can do anything else.</span></span>
+        <span>Require two-factor authentication <span className="muted">Set up at the first sign-in.</span></span>
       </label>
+      <label className="check">
+        <input type="checkbox" name="isAdmin" />
+        <span>Administrator <span className="muted">Manages all customers and servers.</span></span>
+      </label>
+      <div className="row end">
+        <button type="button" className="btn ghost" onClick={(e) => e.currentTarget.closest('dialog')?.close()}>Cancel</button>
+        <button className="btn primary" disabled={busy}>Add customer</button>
+      </div>
     </form>
   );
 }

@@ -59,7 +59,7 @@ try {
   ok('tabs of the owner', (await texts(h, '[data-tab]')).join() === 'Overview,Snapshots,Console,Sharing,Settings', (await texts(h, '[data-tab]')).join());
   ok('stopped: only Start can be clicked', JSON.stringify(await power(h)) === '{"start":true,"shutdown":false,"reboot":false,"stop":false}', JSON.stringify(await power(h)));
   ok('facts of the server', /Server ID 101 Operating system Ubuntu CPU cores 2 Memory 4\.0 GB Disk 20 GB/.test(await text(h, '.specs')), await text(h, '.specs'));
-  ok('no address yet, and how to get a public IPv4', /IPv4 Install the QEMU guest agent to show addresses ?For a public IPv4 address, ask us on Discord or at support@tekitup\.net\. IPv6 Install the QEMU guest agent/.test(await text(h, '.specs.cols-2')), await text(h, '.specs.cols-2'));
+  ok('no address yet, and how to get a public IPv4', /IPv4 Install the QEMU guest agent to show addresses ?For a public IPv4 address, ask us in Support\. IPv6 Install the QEMU guest agent/.test(await text(h, '.specs.cols-2')), await text(h, '.specs.cols-2'));
   const heads = await texts(h, '.chart h3');
   ok('four graphs with the last value', heads.length === 4 && heads[0] === 'CPU 40%' && heads[1] === 'Memory 954 MB of 4.0 GB' && /^Network ?Incoming 100 B\/s ?Outgoing 50 B\/s$/.test(heads[2]) && /^Disk ?Read – ?Written –$/.test(heads[3]), heads.join(' | '));
   ok('graph: a round scale, and words for a screen reader', (await texts(h, '.chart:first-child .plot-y span')).join() === '50%,25%,0' && await h.getAttribute('.plot-area', 'aria-label') === 'CPU. Now: Used 40%');
@@ -252,7 +252,7 @@ try {
   ok('reinstall again: the key is there', await h.inputValue('#reinstall-system [name=sshKeys]') === KEY);
   db.exec("UPDATE vms SET state = 'failed', error = 'No space <left>' WHERE vmid = 101");
   await h.waitForSelector('.pending .error-box');
-  ok('failed: said with the reason, as text', await text(h, '.state-line') === 'Setup failed' && await text(h, '.pending') === 'Setting up this server didn\'t work. No space <left> Remove it and try again, or contact support if it keeps happening.' && await h.locator('[data-tab], [data-power], [data-reinstall]').count() === 0, await text(h, '.pending'));
+  ok('failed: said with the reason, as text', await text(h, '.state-line') === 'Setup failed' && await text(h, '.pending') === 'Setting up this server didn\'t work. No space <left> Remove it and try again, or ask us in Support if it keeps happening.' && await h.locator('[data-tab], [data-power], [data-reinstall]').count() === 0, await text(h, '.pending'));
   db.exec("UPDATE vms SET state = 'ready', error = NULL WHERE vmid = 101");
   await h.waitForSelector('#charts .chart');
 

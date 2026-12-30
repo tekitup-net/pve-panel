@@ -1,26 +1,24 @@
-// Every machine of the cluster: whose it is, the name that its owner sees, and what an admin may do to it.
+// Every machine of the cluster, and whose it is. A line opens the page of the server (Server.tsx), where an admin acts on it.
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import type { AdminServer, AdminUser, Assigned, TaskState } from '../../../src/admin/admin.types.ts';
 import { get, post } from '../../shared/api.ts';
-import { Icon } from '../../shared/Icon.tsx';
 import { api, confirmAction, fail, promptText, toast } from '../../shared/ui.js';
+import { Head } from '../Head.tsx';
 import { fresh } from '../lists.ts';
+import { type Action, Marks, POWER, Server } from './Server.tsx';
 
 export interface ServersProps {
-  /** What the filter holds: the administration keeps it while another tab is open, and puts there the customer whose servers were asked for. */
+  /** The server whose page is open. null: the list. */
+  id: number | null;
+  /** What the filter holds: the administration keeps it while another page is open, and puts there the customer whose servers were asked for. */
   filter: string;
   keepFilter(words: string): void;
-  /** The accounts as they are now: the tab Customers counts those who are not members. */
+  /** The accounts as they are now: the menu counts those who are not members. */
   seenUsers(list: AdminUser[]): void;
 }
 
 const VMS = ['admin', 'vms'];
-const POWER = {
-  start: ['Starting', 'started'], shutdown: ['Shutting down', 'shut down'], reboot: ['Restarting', 'restarted'], stop: ['Stopping', 'stopped'],
-} as const;
-type Action = keyof typeof POWER | 'suspend' | 'delete';
-
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Up to 90 seconds for a task of Proxmox. null: it is still running. */
@@ -33,20 +31,29 @@ async function waitForTask(upid: string | null) {
   return null;
 }
 
-export function Servers({ filter, keepFilter, seenUsers }: ServersProps) {
+export function Servers({ id, filter, keepFilter, seenUsers }: ServersProps) {
   const client = useQueryClient();
   const vms = useQuery({ queryKey: VMS, queryFn: () => get<AdminServer[]>('/api/admin/vms'), ...fresh });
   const users = useQuery({ queryKey: ['admin', 'users'], queryFn: () => get<AdminUser[]>('/api/admin/users'), ...fresh });
-  // After each change of a row every row is drawn from the list again: what was typed and not saved goes.
+  // After each change the page of the server is drawn from the list again: what was typed and not saved goes.
   const [saves, setSaves] = useState(0);
   const watching = useRef<ReturnType<typeof setInterval>>(undefined);
   useEffect(() => () => clearInterval(watching.current), []);
   useEffect(() => { if (users.data) seenUsers(users.data); }, [users.data]);
   const error = vms.error ?? users.error;
   useEffect(() => { if (error) fail(error); }, [error]);
+  const open = id === null ? undefined : vms.data?.find((v) => v.vmid === id);
+  // A server that is gone while its page is open, such as one that was deleted or taken back: the list.
+  useEffect(() => { if (id !== null && vms.data && !open) location.replace('#servers'); }, [id, vms.data, open]);
+  const reload = () => Promise.all([vms.refetch(), users.refetch()]);
+  // A page that opens, and the list after it: as they are now. Not when the menu opens the list: it was just asked.
+  const opening = useRef(true);
+  useEffect(() => {
+    if (!opening.current) reload();
+    opening.current = false;
+  }, [id]);
   if (!vms.data || !users.data) return error ? null : <p className="muted">Loading…</p>;
 
-  const reload = () => Promise.all([vms.refetch(), users.refetch()]);
   const change = (vmid: number, to: Partial<AdminServer> | null) => client.setQueryData<AdminServer[]>(VMS, (list) => (
     to ? list?.map((v) => (v.vmid === vmid ? { ...v, ...to } : v)) : list?.filter((v) => v.vmid !== vmid)));
 
@@ -118,6 +125,8 @@ export function Servers({ filter, keepFilter, seenUsers }: ServersProps) {
     } catch (err) { fail(err); }
   };
 
+  if (id !== null) return open ? <Server key={`${open.vmid}/${open.userId}/${open.label}/${saves}`} vm={open} users={users.data} assign={assign} run={run} /> : null;
+
   const q = filter.trim().toLowerCase();
   const rows = vms.data.filter((v) => !q
     || String(v.vmid).includes(q)
@@ -126,8 +135,7 @@ export function Servers({ filter, keepFilter, seenUsers }: ServersProps) {
     || (v.label ?? '').toLowerCase().includes(q));
   return (
     <>
-      <div className="section-head">
-        <p className="muted" style={{ margin: 0 }} id="vm-summary">{vms.data.length} servers in the cluster, {vms.data.filter((v) => v.userId).length} assigned to customers.</p>
+      <Head title="Servers" line={<span id="vm-summary">{vms.data.length} servers in the cluster, {vms.data.filter((v) => v.userId).length} assigned to customers.</span>}>
         <input
           type="search"
           id="vm-filter"
@@ -137,100 +145,27 @@ export function Servers({ filter, keepFilter, seenUsers }: ServersProps) {
           value={filter}
           onChange={(e) => keepFilter(e.target.value)}
         />
-      </div>
+      </Head>
       <div className="table-wrap">
-        <table className="table">
-          <thead><tr>
-            <th>ID</th><th>Name in Proxmox</th><th>Node</th><th>Customer</th><th>Name shown to customer</th><th><span className="sr-only">Actions</span></th>
-          </tr></thead>
+        <table className="table open-rows stack">
+          <thead><tr><th>ID</th><th>Server</th><th>Customer</th><th className="wide-only">Node</th></tr></thead>
           <tbody id="vm-rows">
-            {rows.length
-              ? rows.map((v) => <Row key={`${v.vmid}/${v.userId}/${v.label}/${saves}`} vm={v} users={users.data} assign={assign} run={run} />)
-              : <tr><td colSpan={6} className="muted">No servers match “{filter}”.</td></tr>}
+            {rows.length ? rows.map((v) => (
+              <tr key={v.vmid} data-vmid={v.vmid} onClick={() => { location.hash = `#servers-${v.vmid}`; }}>
+                <td className="mono">{v.vmid}</td>
+                <td>
+                  <span className={v.status === 'running' ? 'led running' : 'led'} title={v.status} />
+                  {' '}<a href={`#servers-${v.vmid}`}>{v.name || `Server ${v.vmid}`}</a>
+                  {v.label && <> <span className="muted">{v.label}</span></>}
+                  <Marks vm={v} />
+                </td>
+                <td>{v.owner ?? <span className="muted">–</span>}</td>
+                <td className="muted wide-only">{v.node ?? '–'}</td>
+              </tr>
+            )) : <tr><td colSpan={4} className="muted">No servers match “{filter}”.</td></tr>}
           </tbody>
         </table>
       </div>
-      <p className="muted small">Changes save immediately. Customers see a server as soon as it's assigned to them.</p>
     </>
-  );
-}
-
-interface RowProps {
-  vm: AdminServer;
-  users: AdminUser[];
-  assign(vm: AdminServer, userId: number | null, label: string): Promise<void>;
-  run(vm: AdminServer, action: Action): void;
-}
-
-function Row({ vm: v, users, assign, run }: RowProps) {
-  const [owner, setOwner] = useState(String(v.userId ?? ''));
-  const [label, setLabel] = useState(v.label ?? '');
-  const [saving, setSaving] = useState(false);
-  const save = (userId: string) => { setSaving(true); assign(v, userId ? Number(userId) : null, label.trim()); };
-  return (
-    <tr data-vmid={v.vmid}>
-      <td className="mono">{v.vmid}</td>
-      <td>
-        <span className={v.status === 'running' ? 'led running' : 'led'} title={v.status} />
-        {' '}{v.name || <span className="muted">–</span>}
-        {v.type === 'lxc' && <> <span className="tag">container</span></>}
-        {v.runner && <> <span className="tag" title={v.runner.url}>CI runner of {v.runner.email}</span></>}
-        {v.status === 'missing' && <> <span className="tag warn">deleted in Proxmox</span></>}
-        {v.state === 'creating' && <> <span className="tag">being created</span></>}
-        {v.state === 'deleting' && <> <span className="tag">being deleted</span></>}
-        {v.state === 'failed' && <> <span className="tag warn" title={v.error ?? ''}>{/^Deleting/.test(v.error ?? '') ? 'deleting failed' : 'setup failed'}</span></>}
-        {(v.suspended || v.seized) && <> <span className="tag warn">suspended</span></>}
-      </td>
-      <td className="muted">{v.node ?? '–'}</td>
-      <td>
-        <select
-          data-owner=""
-          aria-label={`Customer for server ${v.vmid}`}
-          disabled={saving || !!v.runner || (v.status === 'missing' && !v.userId)}
-          value={owner}
-          onChange={(e) => { setOwner(e.target.value); save(e.target.value); }}
-        >
-          <option value="">Not assigned</option>
-          {users.map((u) => <option key={u.id} value={u.id}>{u.email}</option>)}
-        </select>
-      </td>
-      <td>
-        <input
-          data-label=""
-          value={label}
-          placeholder={v.name || `Server ${v.vmid}`}
-          maxLength={80}
-          aria-label={`Name shown to customer for server ${v.vmid}`}
-          disabled={saving || !v.userId}
-          onChange={(e) => setLabel(e.target.value)}
-          // Saved when the field is left with another name in it, and Enter leaves it.
-          onBlur={() => { if (label !== (v.label ?? '')) save(owner); }}
-          onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
-        />
-      </td>
-      <td className="actions">{v.userId !== null && v.status !== 'missing' && <Actions vm={v} run={run} />}</td>
-    </tr>
-  );
-}
-
-/** Power, suspension and deletion, only for a server that somebody has. */
-function Actions({ vm, run }: { vm: AdminServer; run(vm: AdminServer, action: Action): void }) {
-  const idle = vm.state === 'ready' || vm.state === 'failed';
-  const ready = vm.state === 'ready';
-  const on = vm.status === 'running';
-  const button = (action: Action, icon: string, label: string, enabled: boolean, danger = false) => (
-    <button className={danger ? 'icon-btn act danger' : 'icon-btn act'} data-server-action={action} title={label} aria-label={`${label} ${vm.name}`} disabled={!enabled} onClick={() => run(vm, action)}>
-      <Icon name={icon} size={17} />
-    </button>
-  );
-  return (
-    <span className="act-group">
-      {button('start', 'play', 'Start', ready && !on)}
-      {button('shutdown', 'power', 'Shut down', ready && on)}
-      {button('reboot', 'restart', 'Restart', ready && on)}
-      {button('stop', 'stop', 'Force stop', ready && on)}
-      {button('suspend', 'shield', vm.suspended ? 'Lift suspension' : 'Suspend', true, !vm.suspended)}
-      {button('delete', 'trash', 'Delete server', idle, true)}
-    </span>
   );
 }

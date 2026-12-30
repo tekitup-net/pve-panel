@@ -4,6 +4,7 @@ import { type ReactNode, useEffect, useState } from 'react';
 import type { AboutInfo } from '../../../src/admin/admin.types.ts';
 import { get } from '../../shared/api.ts';
 import { fail } from '../../shared/ui.js';
+import { Head } from '../Head.tsx';
 import { fresh } from '../lists.ts';
 
 export interface AboutProps {
@@ -37,10 +38,15 @@ export function About({ onAbout }: AboutProps) {
 
   return (
     <div className="about">
-      <div className="about-head">
-        <span className="about-version">v{a.version}</span>
-        <span className={`pill ${a.isRelease ? 'pill-running' : 'pill-busy'}`}>{a.isRelease ? 'Release' : 'Development build'}</span>
-      </div>
+      <Head
+        title="About"
+        line={(
+          <span className="about-head">
+            <span className="about-version">v{a.version}</span>
+            <span className={`pill ${a.isRelease ? 'pill-running' : 'pill-busy'}`}>{a.isRelease ? 'Release' : 'Development build'}</span>
+          </span>
+        )}
+      />
       {!u.checked ? (
         <div className="notice about-notice"><p><strong>Couldn't check for updates.</strong> {u.reason ?? ''}</p></div>
       ) : u.updateAvailable && u.latest ? (
@@ -68,16 +74,6 @@ export function About({ onAbout }: AboutProps) {
         {u.checkedAt && <span className="muted small">Last checked {date(u.checkedAt)}</span>}
       </div>
 
-      <h2 className="h2">How to update</h2>
-      <ol className="about-steps">
-        <li><strong>Portainer:</strong> Stacks, your stack, <em>Update the stack</em> with <em>Re-pull image and redeploy</em> switched on.</li>
-        <li><strong>UGREEN Docker app:</strong> Project, your project, redeploy it (it pulls the image again).</li>
-        <li><strong>Command line:</strong> <span className="mono">docker compose pull && docker compose up -d</span></li>
-      </ol>
-      <p className="muted small">
-        If you pinned a release in <span className="mono">PANEL_IMAGE</span>, change the version there first.
-        {' '}Your data stays in the volume; database changes are applied automatically at start.
-      </p>
     </div>
   );
 }

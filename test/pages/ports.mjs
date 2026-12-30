@@ -53,7 +53,7 @@ try {
   const ad = await (await b.newContext({ viewport: { width: 1300, height: 900 }, colorScheme: 'light' })).newPage();
   ad.setDefaultTimeout(14000); ad.on('pageerror', (e) => errs.push(String(e)));
   await ad.goto(st.adminUrl); await ad.fill('[name=email]', ADMIN.email); await ad.fill('[name=password]', ADMIN.password); await ad.keyboard.press('Enter');
-  await ad.click('[data-admin-tab="gateway"]'); await ad.waitForSelector('#gateway-rows button');
+  await ad.click('#nav-gateway'); await ad.waitForSelector('#gateway-rows button');
   ok('admin: every name and port, with its count', await ad.locator('#gateway-rows tr').count() === 3 && await ad.textContent('#gateway-count') === '1 website, 2 ports');
   ok('admin: the name with its server and its owner', /blog\.app\.tekitup\.fr\s+Server 101\s+lena@epitech\.example/.test(await ad.locator('#gateway-rows tr').first().innerText()));
   await shot(ad, 'admin-gateway');
@@ -62,7 +62,7 @@ try {
     && (await ad.locator('#gateway-rows tr').innerText()).includes(`Server 101, port ${kept.target}`) && /lena@epitech\.example/.test(await ad.locator('#gateway-rows tr').innerText()));
   await ad.click('#gateway-rows button'); await ad.waitForSelector('#confirm[open]'); await ad.click('#confirm-ok'); await ad.waitForSelector('#gateway-rows :text("No address matches.")');
   ok('admin: Remove takes the port away', db.prepare('SELECT COUNT(*) AS n FROM ports WHERE port = ?').get(kept.port).n === 0 && await ad.textContent('#gateway-count') === '1 website, 1 port');
-  await ad.click('[data-admin-tab="activity"]'); await ad.waitForSelector(`tr:has-text("Removed a public port") :text("${kept.port} ${kept.target}")`);
+  await ad.click('#nav-activity'); await ad.waitForSelector(`tr:has-text("Removed a public port") :text("${kept.port} ${kept.target}")`);
   ok('admin: Activity says which port, and of which server', await ad.locator('tr:has-text("Gave a server a website name") :text-is("blog")').count() === 1);
   const d = await open('dark'); await d.waitForSelector('#nav-ports'); await d.click('#nav-ports'); await d.waitForSelector('#port-form'); await shot(d, 'ports-dark');
   ok('no error', !errs.length, errs.join());

@@ -22,8 +22,7 @@ export function NoticeCard({ notice, saved }: { notice: Notice; saved(now: Notic
       <div className="settings-head">
         <h2 className="twofa-title"><span className="title-ico"><Icon name="info" /></span>Message for customers <span className={`pill ${notice.text ? 'pill-running' : ''}`}>{notice.text ? 'Shown' : 'None'}</span></h2>
         <p className="muted">
-          Shown at the top of the customer portal to everyone who is signed in, for example before a maintenance.
-          It stays until you empty it.
+          Shown at the top of the panel to everyone, until you empty it.
         </p>
       </div>
       <form id="notice-form" className="email-form" onSubmit={save}>

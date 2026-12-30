@@ -137,8 +137,7 @@ export function EmailCards({ email: e, me, saved }: Props & { me: string }) {
         <div className="settings-head">
           <h2 className="twofa-title"><span className="title-ico"><Icon name="mail" /></span>Email <span className={`pill ${e.configured ? 'pill-running' : ''}`}>{e.configured ? 'Configured' : 'Not set up'}</span></h2>
           <p className="muted">
-            Used to send invitations to new users. Settings are stored in the panel's database; the
-            password is kept encrypted and never shown again.
+            Sends the invitations and the answers of Support.
           </p>
         </div>
         <EmailForm key={round} email={e} saved={(now) => { saved(now); setRound(round + 1); }} />
@@ -147,7 +146,7 @@ export function EmailCards({ email: e, me, saved }: Props & { me: string }) {
       <section className="security-card settings-card" hidden={!e.configured}>
         <div className="settings-head">
           <h2 className="twofa-title"><span className="title-ico"><Icon name="mail" /></span>Send a test email</h2>
-          <p className="muted">Checks the settings end to end: connection, encryption, sign-in and delivery.</p>
+          <p className="muted">Checks the connection, the sign-in and the delivery.</p>
         </div>
         <TestForm key={round} me={me} />
       </section>

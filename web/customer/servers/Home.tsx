@@ -64,7 +64,7 @@ export function Home({ servers, account, busy, choosing, fresh, open, choose, se
 
   const lede = n && (own || !account.systems)
     ? `${n} server${n === 1 ? '' : 's'}, ${running} running.${
-      own && account.full ? ' We had no room for the new one you asked for: try a smaller one, or contact us.' : ''}`
+      own && account.full ? ' We had no room for the new one you asked for: try a smaller one, or ask us in Support.' : ''}`
     : account.systems ? 'Your server is waiting for you. Choose its system and its size.'
     : account.system ? `Your server with ${account.system} is being created. It appears here in a few minutes.`
     : account.refused ? 'You have no servers.'
@@ -92,7 +92,7 @@ export function Home({ servers, account, busy, choosing, fresh, open, choose, se
           {account.refused && !n ? (
             <div className="notice warn" role="alert">
               <p><strong>Your account is not on our list of members.</strong>{' '}
-                You cannot create a server yet. Ask us on Discord to be added: this page then offers you one.</p>
+                You cannot create a server yet. Ask us in <a href="#support">Support</a> to be added: this page then offers you one.</p>
             </div>
           ) : null}
         </div>
@@ -106,8 +106,8 @@ export function Home({ servers, account, busy, choosing, fresh, open, choose, se
       {!(own ? choosing : account.systems) ? null : blocked || !account.systems ? (
         <div className="pending" id="choose-system">
           <p>{left.servers < 1 ? `You have ${limits.servers} servers, the most for one person.` : blocked ? 'Your quota is used.' : 'Getting ready…'}</p>
-          <p className="muted">{blocked ? 'Make one of your servers smaller, delete one you no longer need, or contact us if you need more.'
-            : 'This takes less than a minute. If it stays like this, contact us.'}</p>
+          <p className="muted">{blocked ? <>Make one of your servers smaller, delete one you no longer need, or ask us in <a href="#support">Support</a> if you need more.</>
+            : <>This takes less than a minute. If it stays like this, tell us in <a href="#support">Support</a>.</>}</p>
         </div>
       ) : <NewServerForm systems={account.systems} left={left} full={account.full} sshKeys={account.sshKeys} sent={sent} />}
       {card ? (
@@ -268,7 +268,7 @@ function NewServerForm({ systems, left, full, sshKeys, sent }: {
         <legend>Size</legend>
         <p className="muted">Left in your quota: {left.cores} CPU cores,{' '}
           {gbOf(left.memoryMb)} memory, {left.diskGb} GB disk. You can change the size later, but a disk never gets smaller.</p>
-        {full ? <p className="form-error" role="alert">We have no room left for the server you asked for. Try a smaller one, or contact us.</p> : null}
+        {full ? <p className="form-error" role="alert">We have no room left for the server you asked for. Try a smaller one, or ask us in <a href="#support">Support</a>.</p> : null}
         <div className="grid-3">
           <label>CPU cores
             <input name="cores" type="number" min={1} max={Math.min(16, left.cores)} defaultValue={Math.min(2, left.cores)} required /></label>

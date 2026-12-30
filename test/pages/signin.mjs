@@ -301,14 +301,14 @@ try {
   await signIn(ad, 'lena@epitech.example', PASSWORD); await ad.waitForTimeout(600);
   ok('admin: a customer gets the same sentence', await ad.textContent('#login-error') === 'Email or password is incorrect' && await ad.locator('#app-view').isHidden());
   await signIn(ad, ADMIN.email, ADMIN.password);
-  ok('admin: the right password opens the administration', await signedIn(ad, ADMIN.email) && await ad.locator('[data-admin-tab]').count() > 0);
-  await ad.click('[data-admin-tab="account"]'); await ad.waitForSelector('#admin-2fa [data-enable]'); await ad.waitForSelector('#admin-passkeys [data-add-passkey]');
+  ok('admin: the right password opens the administration', await signedIn(ad, ADMIN.email) && await ad.locator('#side-nav .nav-item').count() > 0);
+  await ad.click('#nav-account'); await ad.waitForSelector('#admin-2fa [data-enable]'); await ad.waitForSelector('#admin-passkeys [data-add-passkey]');
   ok('admin: "Your account" has two-factor and the passkeys', await text(ad, '#admin-2fa .twofa-title') === 'Two-factor authentication Off' && await text(ad, '#admin-passkeys .twofa-title') === 'Passkeys None' && await ad.locator('#admin-passkeys [data-add-passkey]').isDisabled());
   await shot(ad, 'admin-account');
   await ad.click('#admin-2fa [data-enable]'); await ad.waitForSelector('#admin-2fa .twofa-qr svg'); await ad.click('#admin-2fa [data-cancel]'); await ad.waitForSelector('#admin-2fa [data-enable]');
   ok('admin: the set-up opens there and Cancel closes it', await ad.locator('#admin-2fa .twofa-qr').count() === 0);
-  await ad.click('[data-admin-tab="members"]'); await ad.waitForSelector('#members-form'); await ad.click('[data-admin-tab="account"]'); await ad.waitForSelector('#admin-2fa [data-enable]');
-  ok('admin: the tab opens again after another one', await ad.locator('#admin-passkeys [data-add-passkey]').count() === 1);
+  await ad.click('#nav-members'); await ad.waitForSelector('#member-rows'); await ad.click('#nav-account'); await ad.waitForSelector('#admin-2fa [data-enable]');
+  ok('admin: the page opens again after another one', await ad.locator('#admin-passkeys [data-add-passkey]').count() === 1);
   await signOut(ad);
   ok('admin: sign out', await ad.locator('#app-view').isHidden() && await focused(ad) === 'email');
 
@@ -335,7 +335,7 @@ try {
   ok('admin, second factor for all: then the administration opens', await signedIn(a2, ADMIN.email));
   await signOut(a2); await signIn(a2, ADMIN.email, ADMIN.password); await a2.waitForSelector('#login-2fa .twofa [name=code]'); await typeCode(a2, await code(key3));
   ok('admin, second factor for all: the code at each sign-in', await signedIn(a2, ADMIN.email));
-  await a2.click('[data-admin-tab="account"]'); await a2.waitForSelector('#admin-2fa [data-codes]');
+  await a2.click('#nav-account'); await a2.waitForSelector('#admin-2fa [data-codes]');
   ok('admin, second factor for all: their account page shows it on', await text(a2, '#admin-2fa .twofa-title') === 'Two-factor authentication On');
   await signOut(a2);
   const waiting = s2.admin(); await waiting.post('/api/auth/login', ADMIN);

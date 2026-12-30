@@ -81,7 +81,7 @@ export class RequestsService {
   async reinstall(req: SignedIn, vmid: string, ask: { system: System; sshKeys?: string }) {
     const { row, path } = await ownedGuest(req.account, vmid);
     if (isCustom(await pve.get<Config>(`${path}/config`))) {
-      throw new ConflictException('This server was made for you by hand. Ask us to reinstall it.');
+      throw new ConflictException('This server was made for you by hand. Ask us in Support to reinstall it.');
     }
     saveKeys.run(publicKeys(ask.sshKeys ?? ''), req.account.id);
     askReinstall.run(ask.system, row.vmid);
@@ -119,7 +119,7 @@ export class RequestsService {
     const { row, guest, path } = await ownedGuest(account, vmid);
     // The status from the server itself: the list of Proxmox is late, see "acted" in servers.service.ts.
     const [cfg, { status }] = await Promise.all([pve.get<Config>(`${path}/config`), pve.get<Status>(`${path}/status/current`)]);
-    if (isCustom(cfg) || guest.type !== 'qemu') throw new ConflictException('This server was made for you by hand. Ask us to change it.');
+    if (isCustom(cfg) || guest.type !== 'qemu') throw new ConflictException('This server was made for you by hand. Ask us in Support to change it.');
     return { row, cfg, status, guest };
   }
 }

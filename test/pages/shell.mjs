@@ -70,6 +70,11 @@ try {
     await at(address, title);
     ok(`address ${address}: its page, and the address stays`, await current() === marked && hash() === address, `${await current()} ${hash()}`);
   }
+  // A link from a page to another one (here: how to ask for a public IPv4), and the Back button after it.
+  await h.click('.specs a[href="#support"]'); await titled('Support');
+  ok('a link to Support in a page: the page Support, marked in the menu', await current() === 'nav-support' && hash() === '#support', `${await current()} ${hash()}`);
+  await h.goBack(); await titled(name[101]);
+  ok('Back after it: the page it came from', await current() === 'nav-overview' && hash() === '#101', `${await current()} ${hash()}`);
   for (const address of ['#999', '#nowhere']) {
     await at(address, 'Servers');
     ok(`address ${address}, which is nothing: the servers, and the address goes`, await current() === 'nav-overview' && hash() === '' && await h.locator('.server-row').count() === 1);

@@ -92,8 +92,8 @@ export function Runners({ seen }: RunnersProps) {
       </div>
       <h2 className="h2">Start a runner</h2>
       <div id="runner-new">
-        {!member ? <p className="muted">Your account is not on our list of members: ask us on Discord to be added.</p>
-          : !max ? <p className="muted">CI runners are not open for your account yet: ask us on Discord.</p>
+        {!member ? <p className="muted">Your account is not on our list of members: ask us in <a href="#support">Support</a> to be added.</p>
+          : !max ? <p className="muted">CI runners are not open for your account yet: ask us in <a href="#support">Support</a>.</p>
             : runners.length >= max ? <p className="muted">You have {runners.length} of {max} runner{max === 1 ? '' : 's'}. Delete one to start another.</p>
               : <RunnerForm refresh={list.refetch} />}
       </div>

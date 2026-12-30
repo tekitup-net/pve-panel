@@ -46,11 +46,18 @@ for (const mode of ['light', 'dark']) {
         await admin.goto(A());
         await expect(admin.locator('#vm-rows tr').first()).toBeVisible();
         await check(admin, scheme, 'admin servers');
-        for (const [tab, ready] of [['users', 'tr[data-user]'], ['settings', '#email-form'], ['account', '.security-card'], ['about', '.about']]) {
-          await admin.locator(`[data-admin-tab=${tab}]`).click();
+        await admin.locator('tr[data-vmid="101"] a').click();
+        await expect(admin.locator('[data-server="101"] .set-list')).toBeVisible();
+        await check(admin, scheme, 'admin server');
+        for (const [page, ready] of [['customers', 'tr[data-user]'], ['settings', '#email-form'], ['account', '.security-card'], ['about', '.about']]) {
+          await admin.locator(`#nav-${page}`).click();
           await expect(admin.locator(ready).first()).toBeVisible();
-          await check(admin, scheme, `admin ${tab}`);
+          await check(admin, scheme, `admin ${page}`);
         }
+        await admin.locator('#nav-customers').click();
+        await admin.locator('tr[data-user] a').first().click();
+        await expect(admin.locator('[data-customer] .set-list')).toBeVisible();
+        await check(admin, scheme, 'admin customer');
       }
     } finally {
       await admin.request.put(`${A()}/api/admin/settings/appearance`, { data: { scheme: 'harbor' } });

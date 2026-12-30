@@ -8,21 +8,24 @@ const signIn = async (page) => {
   await expect(page.locator('#vm-rows tr').first()).toBeVisible();
 };
 
-test('lists servers with the customer assignment', async ({ page }) => {
+test('lists servers with the customer assignment, and a line opens the page of the server', async ({ page }) => {
   await signIn(page);
   const row = page.locator('tr[data-vmid="101"]');
-  await expect(row.locator('select')).toHaveValue(/\d+/);
-  await expect(row.locator('[data-server-action="start"]')).toBeVisible();
+  await expect(row).toContainText('lena@example.com');
+  await row.locator('a').click();
+  const server = page.locator('[data-server="101"]');
+  await expect(server.locator('select')).toHaveValue(/\d+/);
+  await expect(server.locator('[data-server-action="start"]')).toBeVisible();
 });
 
-test('customers tab shows the customer', async ({ page }) => {
+test('customers page shows the customer', async ({ page }) => {
   await signIn(page);
-  await page.locator('[data-admin-tab=users]').click();
+  await page.locator('#nav-customers').click();
   await expect(page.locator('tr[data-user]', { hasText: 'lena@example.com' })).toBeVisible();
 });
 
-test('about tab shows the running version', async ({ page }) => {
+test('about page shows the running version', async ({ page }) => {
   await signIn(page);
-  await page.locator('[data-admin-tab=about]').click();
+  await page.locator('#nav-about').click();
   await expect(page.locator('.about-version')).toContainText(/^v\d+\.\d+\.\d+/);
 });

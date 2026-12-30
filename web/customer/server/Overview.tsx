@@ -44,7 +44,7 @@ export function Overview({ vm, fresh, power }: { vm: ServerDetail; fresh: number
           <dt><SpecIcon name="globe" />IPv4</dt>
           <dd>
             {addresses(4)}
-            {!publicIpv4 && <div className="muted">For a public IPv4 address, ask us on Discord or at <a href="mailto:support@tekitup.net">support@tekitup.net</a>.</div>}
+            {!publicIpv4 && <div className="muted">For a public IPv4 address, ask us in <a href="#support">Support</a>.</div>}
           </dd>
         </div>
         <div><dt><SpecIcon name="globe" />IPv6</dt><dd>{addresses(6)}</dd></div>
@@ -57,7 +57,7 @@ export function Overview({ vm, fresh, power }: { vm: ServerDetail; fresh: number
         </div>
       )}
       {vm.resizing && <p className="progress-step size-row"><span className="spinner" aria-hidden="true" />Changing the size…</p>}
-      {vm.sizeRefused && <div className="notice warn size-pending"><p>We have no room left for the size you asked for. Try a smaller one, or contact us.</p></div>}
+      {vm.sizeRefused && <div className="notice warn size-pending"><p>We have no room left for the size you asked for. Try a smaller one, or ask us in <a href="#support">Support</a>.</p></div>}
 
       <div className="section-head">
         <h2><Icon name="chart" cls="head-icon" />Usage</h2>

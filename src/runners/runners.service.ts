@@ -66,7 +66,7 @@ export class RunnersService {
     if (!ADDRESS.test(url)) throw new BadRequestException('The address must start with https:// and be the plain address of the project or of the forge, without ? or spaces.');
     if (!TOKEN.test(token)) throw new BadRequestException('This does not look like a registration token: copy only the token, without spaces or quotes.');
     if (!isMember.get(req.account.email)) {
-      throw new ForbiddenException('Your account is not on our list of members. Ask us on Discord to be added.');
+      throw new ForbiddenException('Your account is not on our list of members. Ask us in Support to be added.');
     }
     // One statement: two requests at once cannot both pass the count.
     const made = db.prepare(`

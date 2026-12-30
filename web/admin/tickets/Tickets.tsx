@@ -1,51 +1,60 @@
 // TekitUp: the support requests of the panel (src/tickets/): those that wait for us first.
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { type FormEvent, useEffect, useState } from 'react';
+import { type FormEvent, useEffect, useRef } from 'react';
 import type { AdminTicket, AdminTicketThread, Ticket } from '../../../src/tickets/tickets.types.ts';
 import { get, post } from '../../shared/api.ts';
 import { Icon } from '../../shared/Icon.tsx';
+import { Messages } from '../../shared/Messages.tsx';
 import { fail, toast } from '../../shared/ui.js';
+import { Back, Head } from '../Head.tsx';
 import { fresh, utc } from '../lists.ts';
 
 export interface TicketsProps {
-  /** What the administration knew already, for the number on the tab: the list is on screen at once. */
+  /** The request whose page is open. null: the list. */
+  id: number | null;
+  /** What the administration knew already, for the number of the menu: the list is on screen at once. */
   known: AdminTicket[];
-  /** The list as it is now: the tab counts those that wait for an answer. */
+  /** The list as it is now: the menu counts those that wait for an answer. */
   seen(list: AdminTicket[]): void;
 }
 
 const LIST = ['admin', 'tickets'];
 
-function Tag({ ticket }: { ticket: Ticket }) {
-  if (ticket.state === 'closed') return <span className="tag">Closed</span>;
-  return ticket.answered ? <span className="tag">Answered</span> : <span className="tag warn">Waiting for us</span>;
+/** The colour is for what waits for us, as "Answered" is for the person in the panel. */
+function State({ ticket }: { ticket: Ticket }) {
+  if (ticket.state === 'closed') return <span className="pill pill-closed">Closed</span>;
+  return ticket.answered ? <span className="pill">Answered</span> : <span className="pill pill-busy">Waiting for us</span>;
 }
 
-export function Tickets({ known, seen }: TicketsProps) {
+export function Tickets({ id, known, seen }: TicketsProps) {
   const client = useQueryClient();
-  const [id, setId] = useState<number | null>(null);
   const list = useQuery({ queryKey: LIST, queryFn: () => get<AdminTicket[]>('/api/admin/tickets'), initialData: known, refetchOnMount: false, ...fresh });
   const thread = useQuery({ queryKey: ['admin', 'ticket', id], queryFn: () => get<AdminTicketThread>(`/api/admin/tickets/${id}`), enabled: id !== null, ...fresh });
   useEffect(() => seen(list.data), [list.data]);
   useEffect(() => {
     if (!thread.error) return;
     fail(thread.error);
-    if (!thread.data) setId(null);
+    if (!thread.data) location.replace('#tickets'); // a request that is not there: the list
   }, [thread.error]);
 
-  // Asking the list again is what makes the number on the tab follow.
+  // Asking the list again is what makes the number of the menu follow.
   const refresh = () => client.invalidateQueries({ queryKey: LIST });
-  const open = (ticket: number) => { setId(ticket); refresh(); };
+  // Opening a request, and coming back from it: the list as it is now. Not when the page opens: the menu just asked for it.
+  const opening = useRef(true);
+  useEffect(() => {
+    if (!opening.current) refresh();
+    opening.current = false;
+  }, [id]);
   // The list stays on screen until the request has come.
-  if (id === null || !thread.data) return <Requests tickets={list.data} open={open} />;
+  if (id === null || !thread.data || thread.data.ticket.id !== id) return <Requests tickets={list.data} />;
 
   const { ticket: t, messages } = thread.data;
-  // The list first: the number on the tab is right when the request shows again, and the list is when it returns.
+  // The list first: the number of the menu is right when the request shows again, and the list is when it returns.
   const again = async () => {
     await refresh();
     await thread.refetch({ throwOnError: true });
   };
-  const back = () => refresh().then(() => setId(null));
+  const back = () => { location.hash = '#tickets'; };
   const answer = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const form = e.currentTarget;
@@ -55,7 +64,10 @@ export function Tickets({ known, seen }: TicketsProps) {
     try {
       await post(`/api/admin/tickets/${id}/messages`, { body, close });
       toast(close ? 'Answer sent, request closed' : 'Answer sent');
-      if (close) return back();
+      if (close) {
+        await refresh(); // the list is right when it shows
+        return back();
+      }
       form.reset();
       await again();
     } catch (err) { fail(err); }
@@ -64,22 +76,20 @@ export function Tickets({ known, seen }: TicketsProps) {
   const other = t.state === 'closed' ? 'open' : 'closed';
 
   return (
-    <>
-      <div className="section-head">
-        <button className="link-btn" data-ticket-back="" onClick={back}><Icon name="back" size={16} /><span>Tickets</span></button>
+    <div className="support">
+      <Back to="tickets" label="Tickets" />
+      <div className="detail-head">
+        <div>
+          <h1>{t.subject}</h1>
+          <p className="muted plan-line ticket-line fact-line">
+            <State ticket={t} />
+            <span>#{t.id} · {t.email}{t.vmid && <> · <a href={`#servers-${t.vmid}`}>server {t.vmid}</a></>}</span>
+          </p>
+        </div>
         <button className="btn" data-ticket-state={other} onClick={() => moveTo(other)}>{t.state === 'closed' ? 'Open again' : 'Close'}</button>
       </div>
-      <h2 className="h2">#{t.id} {t.subject}</h2>
-      <p className="muted ticket-line"><Tag ticket={t} /><span>{t.email}{t.vmid ? `, server ${t.vmid}` : ''}</span></p>
-      <ol className="thread">
-        {messages.map((m, n) => (
-          <li key={n} className={m.staff ? 'msg staff' : 'msg'}>
-            <p className="msg-head"><strong>{m.author ?? (m.staff ? 'Support' : 'Deleted account')}</strong><span className="muted">{utc(m.createdAt).toLocaleString()}</span></p>
-            <p className="msg-body">{m.body}</p>
-          </li>
-        ))}
-      </ol>
-      <form id="ticket-answer" className="runner-form" noValidate autoComplete="off" onSubmit={answer}>
+      <Messages lines={messages.map((m) => ({ staff: m.staff, who: m.author ?? (m.staff ? 'Support' : 'Deleted account'), at: utc(m.createdAt).toLocaleString(), body: m.body }))} />
+      <form id="ticket-answer" className="ticket-form" noValidate autoComplete="off" onSubmit={answer}>
         <label>
           Answer
           <textarea name="body" className="msg-field" required maxLength={5000} rows={5} />
@@ -89,33 +99,31 @@ export function Tickets({ known, seen }: TicketsProps) {
           <button className="btn" value="close">Send and close</button>
         </div>
       </form>
-    </>
+    </div>
   );
 }
 
-function Requests({ tickets, open }: { tickets: AdminTicket[]; open(id: number): void }) {
+function Requests({ tickets }: { tickets: AdminTicket[] }) {
   const opened = tickets.filter((t) => t.state === 'open');
   return (
-    <>
-      <div className="section-head">
-        <p className="muted" style={{ margin: 0 }}>{opened.filter((t) => !t.answered).length} waiting for an answer, {opened.length} open</p>
-      </div>
-      <div className="table-wrap">
-        <table className="table">
-          <thead><tr><th>Request</th><th>Customer</th><th>Server</th><th>State</th><th>Last message</th></tr></thead>
-          <tbody>
-            {tickets.length ? tickets.map((t) => (
-              <tr key={t.id}>
-                <td><button className="link-btn ticket-link" data-ticket-open={t.id} onClick={() => open(t.id)}>#{t.id} {t.subject}</button></td>
-                <td>{t.email}</td>
-                <td>{t.vmid ?? '–'}</td>
-                <td><Tag ticket={t} /></td>
-                <td>{utc(t.updatedAt).toLocaleString()}</td>
-              </tr>
-            )) : <tr><td colSpan={5} className="muted">Nothing yet.</td></tr>}
-          </tbody>
-        </table>
-      </div>
-    </>
+    <div className="support">
+      <Head title="Tickets" line={<span id="ticket-summary">{opened.filter((t) => !t.answered).length} waiting for an answer, {opened.length} open</span>} />
+      {tickets.length ? (
+        <ul className="rows" id="ticket-rows">
+          {tickets.map((t) => (
+            <li key={t.id}>
+              <a className="ticket-row" href={`#tickets-${t.id}`} data-ticket-open={t.id}>
+                <span className="os-tile"><Icon name="mail" size={20} /></span>
+                <span className="row-main">
+                  <span className="row-name">{t.subject}</span>
+                  <span className="row-facts">#{t.id} · {t.email}{t.vmid ? ` · server ${t.vmid}` : ''} · {utc(t.updatedAt).toLocaleString()}</span>
+                </span>
+                <State ticket={t} />
+              </a>
+            </li>
+          ))}
+        </ul>
+      ) : <p className="muted" id="ticket-rows">Nothing yet.</p>}
+    </div>
   );
 }

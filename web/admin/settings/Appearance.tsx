@@ -10,7 +10,7 @@ export function AppearanceCard({ appearance: ap, saved }: { appearance: Appearan
   const [preview, setPreview] = useState<string | null>(null);
   const changed = preview !== null && preview !== ap.scheme;
 
-  // A scheme that was only tried must not stay on the page when the tab is left.
+  // A scheme that was only tried must not stay when the page is left.
   const last = useRef({ preview, scheme: ap.scheme });
   useEffect(() => { last.current = { preview, scheme: ap.scheme }; });
   useEffect(() => () => { if (last.current.preview) applyScheme(last.current.scheme); }, []);
@@ -38,8 +38,7 @@ export function AppearanceCard({ appearance: ap, saved }: { appearance: Appearan
       <div className="settings-head">
         <h2 className="twofa-title"><span className="title-ico"><Icon name="palette" /></span>Appearance</h2>
         <p className="muted">
-          The color scheme for everyone: this admin interface, the customer portal, the sign-in pages
-          and emails. Each scheme has a light and a dark variant; the panel follows each device's light/dark setting.
+          The colors of the panel for everyone, in light and in dark.
         </p>
       </div>
       <div className="scheme-grid" role="radiogroup" aria-label="Color scheme">

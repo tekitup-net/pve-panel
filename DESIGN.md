@@ -771,7 +771,7 @@ Status green is `#19874d`. Dark mode uses `ink-deepest` as the canvas, `ink-deep
 `off-white` for text and the purple marker, shared by all schemes.
 
 **App components.**
-- *Sidebar and admin bar* sit on the paper. The current item is a white sheet with a 3 px
+- *The sidebar*, the same in the panel and in the administration, sits on the paper. The current item is a white sheet with a 3 px
   action-colour bar on its left edge (`ex-app-shell-row`).
 - *Tabs* are plain words on the paper with a hairline underneath; the selected tab is
   underlined in the action colour.

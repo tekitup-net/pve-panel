@@ -4,10 +4,11 @@ import { useEffect } from 'react';
 import type { GatewayList } from '../../../src/admin/admin.types.ts';
 import { get } from '../../shared/api.ts';
 import { api, confirmAction, fail, toast } from '../../shared/ui.js';
+import { Head } from '../Head.tsx';
 import { fresh } from '../lists.ts';
 
 export interface GatewayProps {
-  /** What the filter holds: the administration keeps it while another tab is open. */
+  /** What the filter holds: the administration keeps it while another page is open. */
   filter: string;
   keepFilter(words: string): void;
 }
@@ -21,8 +22,8 @@ export function Gateway({ filter, keepFilter }: GatewayProps) {
 
   const g = gateway.data;
   const all = [
-    ...g.sites.map((s) => ({ address: `${s.name}.${g.domain}`, to: `Server ${s.vmid}`, email: s.email, path: `sites/${s.name}` })),
-    ...g.ports.map((p) => ({ address: `${g.host}:${p.port}`, to: `Server ${p.vmid}, port ${p.target}`, email: p.email, path: `ports/${p.port}` })),
+    ...g.sites.map((s) => ({ address: `${s.name}.${g.domain}`, vmid: s.vmid, to: `Server ${s.vmid}`, email: s.email, path: `sites/${s.name}` })),
+    ...g.ports.map((p) => ({ address: `${g.host}:${p.port}`, vmid: p.vmid, to: `Server ${p.vmid}, port ${p.target}`, email: p.email, path: `ports/${p.port}` })),
   ];
   const rows = all.filter((r) => `${r.address} ${r.to} ${r.email}`.toLowerCase().includes(filter.trim().toLowerCase()));
 
@@ -37,8 +38,7 @@ export function Gateway({ filter, keepFilter }: GatewayProps) {
 
   return (
     <>
-      <div className="section-head">
-        <p className="muted" style={{ margin: 0 }} id="gateway-count">{some(g.sites.length, 'website')}, {some(g.ports.length, 'port')}</p>
+      <Head title="Gateway" line={<span id="gateway-count">{some(g.sites.length, 'website')}, {some(g.ports.length, 'port')}</span>}>
         <input
           type="search"
           id="gateway-filter"
@@ -48,15 +48,15 @@ export function Gateway({ filter, keepFilter }: GatewayProps) {
           value={filter}
           onChange={(e) => keepFilter(e.target.value)}
         />
-      </div>
+      </Head>
       <div className="table-wrap">
-        <table className="table">
+        <table className="table stack">
           <thead><tr><th>Address</th><th>Leads to</th><th>Customer</th><th><span className="sr-only">Actions</span></th></tr></thead>
           <tbody id="gateway-rows">
             {rows.length ? rows.map((r) => (
               <tr key={r.path}>
                 <td><code>{r.address}</code></td>
-                <td>{r.to}</td>
+                <td><a href={`#servers-${r.vmid}`}>Server {r.vmid}</a>{r.to.slice(`Server ${r.vmid}`.length)}</td>
                 <td>{r.email}</td>
                 <td className="actions"><button className="btn danger" data-remove-address={r.path} data-address={r.address} onClick={() => remove(r)}>Remove</button></td>
               </tr>

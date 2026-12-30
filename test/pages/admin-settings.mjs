@@ -27,7 +27,7 @@ try {
   ad.on('request', (r) => asked.push(`${r.method()} ${new URL(r.url()).pathname}`));
   const cu = await signIn(st.customerUrl, 'lena@epitech.example', 'another-long-password'); await cu.waitForSelector('#rack-actions .nav-item');
   const shot = (n) => ad.screenshot({ path: `${out}/${n}.png`, fullPage: true });
-  const tab = (name) => ad.click(`[data-admin-tab="${name}"]`);
+  const tab = (name) => ad.click(`#nav-${name}`);
   const text = async (sel) => (await ad.locator(sel).innerText()).replace(/\s+/g, ' ').trim();
   const toasted = (words, kind = '') => ad.waitForSelector(`#toasts .toast${kind}:text-is("${words}")`);
   const puts = (path) => asked.filter((r) => r === `PUT /api/admin/settings/${path}`).length;
@@ -149,13 +149,13 @@ try {
     && await field('fromName') === 'TekitUp' && await ad.locator('#email-test').isHidden() && await warning() === '' && setting('email') === null);
 
   // ---- What it leaves in Activity
-  await tab('activity'); await ad.waitForSelector('#admin-body tbody tr');
-  const lines = (await ad.locator('#admin-body tbody tr').allInnerTexts()).map((t) => t.replace(/\s+/g, ' ').trim());
+  await tab('activity'); await ad.waitForSelector('#audit-rows tr');
+  const lines = (await ad.locator('#audit-rows tr').allInnerTexts()).map((t) => t.replace(/\s+/g, ' ').trim());
   const count = (what) => lines.filter((l) => l.includes(`${ADMIN.email} ${what}`)).length;
   ok('activity: each change with who made it, and only the tests that left', count('Changed the message for customers') === 2 && count('Changed the color scheme') === 1 && count('Changed email settings') === 4
     && count('Sent test email') === 3 && count('Removed email settings') === 1, lines.filter((l) => /message for customers|color scheme|mail/i.test(l)).join(' | '));
 
   const dark = await signIn(st.adminUrl, ADMIN.email, ADMIN.password, 'dark');
-  await dark.click('[data-admin-tab="settings"]'); await dark.waitForSelector('.settings #email-form'); await dark.screenshot({ path: `${out}/settings-dark.png`, fullPage: true });
+  await dark.click('#nav-settings'); await dark.waitForSelector('.settings #email-form'); await dark.screenshot({ path: `${out}/settings-dark.png`, fullPage: true });
   ok('no error', !errs.length, errs.join());
 } catch (e) { console.log('FAIL ', e.message.slice(0, 700)); process.exitCode = 1; } finally { await b.close(); db.close(); await st.stop(); }

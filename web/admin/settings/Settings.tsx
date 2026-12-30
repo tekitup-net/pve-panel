@@ -4,6 +4,7 @@ import { useEffect } from 'react';
 import type { Appearance, EmailSettings, Notice } from '../../../src/admin/settings.types.ts';
 import { get } from '../../shared/api.ts';
 import { fail } from '../../shared/ui.js';
+import { Head } from '../Head.tsx';
 import { fresh } from '../lists.ts';
 import { AppearanceCard } from './Appearance.tsx';
 import { EmailCards } from './Email.tsx';
@@ -30,6 +31,7 @@ export function Settings({ me }: SettingsProps) {
   // Each card shows what the server answered to its last change.
   return (
     <div className="settings">
+      <Head title="Settings" />
       <NoticeCard notice={notice.data} saved={(now) => client.setQueryData(NOTICE, now)} />
       <AppearanceCard appearance={appearance.data} saved={(now) => client.setQueryData(APPEARANCE, now)} />
       <EmailCards email={email.data} me={me} saved={(now) => client.setQueryData(EMAIL, now)} />

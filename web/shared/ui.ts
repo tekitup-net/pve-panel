@@ -36,7 +36,10 @@ export function toast(message: string, kind = 'info') {
   const el = document.createElement('div');
   el.className = `toast ${kind}`;
   el.textContent = message;
-  $('#toasts').append(el);
+  const box = $('#toasts');
+  box.append(el);
+  // Above a dialog that is open: under it, its backdrop blurs the words. A browser without popovers shows them as before.
+  try { box.hidePopover(); box.showPopover(); } catch { /* under the dialog */ }
   setTimeout(() => el.remove(), kind === 'error' ? 7000 : kind === 'warn' ? 12000 : 4000);
 }
 

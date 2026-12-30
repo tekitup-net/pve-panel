@@ -9,7 +9,7 @@ import type { TicketList } from '../../src/tickets/tickets.types.ts';
 import type { Account, Server } from '../../src/vms/vms.types.ts';
 import { get, post } from '../shared/api.ts';
 import { Brand } from '../shared/Brand.tsx';
-import { Icon } from '../shared/Icon.tsx';
+import { Entry } from '../shared/Entry.tsx';
 import { applyTheme, isDark } from '../shared/icons.ts';
 import { client } from '../shared/client.ts';
 import { SignIn } from '../shared/signin/SignIn.tsx';
@@ -138,18 +138,6 @@ const UNKNOWN: Account = {
 
 const unread = (list: TicketList | null) => list?.tickets.filter((t) => t.unread).length ?? 0;
 
-/** One line of the menu, with how many the person has. `alert`: why the number is red, when it is. */
-function Entry({ id, icon, label, count, alert, current, open }: {
-  id: string; icon: string; label: string; count?: number; alert?: string; current: boolean; open(): void;
-}) {
-  return (
-    <button className="nav-item" id={id} aria-current={current} onClick={open}>
-      <Icon name={icon} /><span>{label}</span>
-      {alert ? <span className="count alert" title={alert}>{count}</span> : <span className="count">{count || ''}</span>}
-    </button>
-  );
-}
-
 function Panel({ me, brand, signOut }: { me: Me; brand: Promise<string>; signOut(): void }) {
   const [account, setAccount] = useState(UNKNOWN);
   const [servers, setServers] = useState<Server[]>([]);
@@ -250,6 +238,14 @@ function Panel({ me, brand, signOut }: { me: Me; brand: Promise<string>; signOut
   // The refresh: every 10 s, every 5 s while a server is made or deleted, every second while the person waits for
   // the form. Never while the tab is hidden, nor while the last one is not over.
   const started = !!view;
+  // A link from one page to another (<a href="#support">), or the Back button after it: the address changed without the menu.
+  const on = { sites: !!sites, ports: !!ports, support: !!support };
+  useEffect(() => {
+    if (!started) return;
+    const follow = () => { go(firstView(on)); };
+    addEventListener('hashchange', follow);
+    return () => removeEventListener('hashchange', follow);
+  }, [started, on.sites, on.ports, on.support]);
   useEffect(() => {
     if (!started) return;
     let alive = true;

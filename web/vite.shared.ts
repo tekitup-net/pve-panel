@@ -13,6 +13,9 @@ export const asIs = (file: string): Plugin => ({
   },
 });
 
+/** The notes in the pages are for who reads the code: the browser does not get them. */
+const noNotes: Plugin = { name: 'no-notes', transformIndexHtml: (html) => html.replace(/^[ \t]*<!--[\s\S]*?-->\n?/gm, '') };
+
 /**
  * One of the two interfaces. It is built to dist/web/<name>, the only folder that the server of that name serves, so
  * nothing of the administration is ever in the files of the persons.
@@ -21,7 +24,7 @@ export const asIs = (file: string): Plugin => ({
 export const panel = (name: string, { pages = ['index.html'], api = 3000, plugins = [] as Plugin[] } = {}) => defineConfig({
   root: path.join(web, name),
   publicDir: path.join(web, 'public'), // the icons of the browser tab, at addresses that never change
-  plugins: [react(), ...plugins],
+  plugins: [react(), noNotes, ...plugins],
   build: {
     outDir: path.join(web, '..', 'dist', 'web', name),
     emptyOutDir: true,

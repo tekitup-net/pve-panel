@@ -5,6 +5,7 @@ import type { Ticket, TicketList, TicketThread } from '../../../src/tickets/tick
 import type { Server } from '../../../src/vms/vms.types.ts';
 import { get, post } from '../../shared/api.ts';
 import { Icon } from '../../shared/Icon.tsx';
+import { Messages } from '../../shared/Messages.tsx';
 import { fail, toast } from '../../shared/ui.ts';
 
 export interface SupportProps {
@@ -25,9 +26,9 @@ const LIST = ['tickets'];
 const when = (utc: string) => new Date(`${utc.replace(' ', 'T')}Z`)
   .toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
-function Tag({ ticket }: { ticket: Ticket }) {
-  if (ticket.state === 'closed') return <span className="tag">Closed</span>;
-  return ticket.answered ? <span className="tag warn">Answered</span> : <span className="tag">Open</span>;
+function State({ ticket }: { ticket: Ticket }) {
+  if (ticket.state === 'closed') return <span className="pill pill-closed">Closed</span>;
+  return ticket.answered ? <span className="pill pill-busy">Answered</span> : <span className="pill">Open</span>;
 }
 
 export function Support({ ticketId, servers, known, open, seen }: SupportProps) {
@@ -45,45 +46,42 @@ export function Support({ ticketId, servers, known, open, seen }: SupportProps) 
 
 function Requests({ list, servers, nameOf, open }: { list: TicketList; servers: Server[]; nameOf(t: Ticket): string } & Pick<SupportProps, 'open'>) {
   const { tickets, max } = list;
-  const opened = tickets.filter((t) => t.state === 'open').length;
+  const full = tickets.filter((t) => t.state === 'open').length >= max;
+  // The form waits behind the button, as for a new server. With no request yet, it is the page.
+  const [asked, setAsked] = useState(false);
+  const writing = !full && (asked || !tickets.length);
   return (
-    <div className="detail-inner">
+    <div className="detail-inner support">
       <div className="detail-head">
         <div>
           <h1>Support</h1>
           <p className="muted plan-line">Ask us here. We answer on this page and by email.</p>
         </div>
+        {!full && !writing && <button className="btn primary" data-new-ticket="" onClick={() => setAsked(true)}><Icon name="plus" /><span>New request</span></button>}
       </div>
-      {tickets.length ? (
-        <div className="table-wrap">
-          <table className="table">
-            <thead><tr><th>Request</th><th>Server</th><th>State</th><th>Last message</th></tr></thead>
-            <tbody>
-              {tickets.map((t) => (
-                <tr key={t.id}>
-                  <td>
-                    <a href={`#support-${t.id}`} data-ticket={t.id} className={t.unread ? 'unread' : undefined} onClick={(e) => { e.preventDefault(); open(t.id); }}>
-                      {t.subject}
-                    </a>
-                  </td>
-                  <td>{nameOf(t) || '–'}</td>
-                  <td><Tag ticket={t} /></td>
-                  <td>{when(t.updatedAt)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      ) : <p className="muted">No requests yet.</p>}
-      <h2 className="h2">New request</h2>
-      {opened >= max
-        ? <p className="muted">You have {opened} open requests. Close one to open another.</p>
-        : <NewRequest servers={servers} open={open} />}
+      {full && <p className="muted">You have {max} open requests. Close one to open another.</p>}
+      {writing && <NewRequest servers={servers} open={open} cancel={tickets.length ? () => setAsked(false) : undefined} />}
+      {tickets.length > 0 && (
+        <ul className="rows">
+          {tickets.map((t) => (
+            <li key={t.id}>
+              <a href={`#support-${t.id}`} data-ticket={t.id} className={t.unread ? 'ticket-row unread' : 'ticket-row'} onClick={(e) => { e.preventDefault(); open(t.id); }}>
+                <span className="os-tile"><Icon name="mail" size={20} /></span>
+                <span className="row-main">
+                  <span className="row-name">{t.subject}</span>
+                  <span className="row-facts">#{t.id}{nameOf(t) && ` · ${nameOf(t)}`} · {when(t.updatedAt)}</span>
+                </span>
+                <State ticket={t} />
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }
 
-function NewRequest({ servers, open }: Pick<SupportProps, 'servers' | 'open'>) {
+function NewRequest({ servers, open, cancel }: Pick<SupportProps, 'servers' | 'open'> & { cancel?: () => void }) {
   const client = useQueryClient();
   const sending = useSending();
 
@@ -103,18 +101,22 @@ function NewRequest({ servers, open }: Pick<SupportProps, 'servers' | 'open'>) {
   };
 
   return (
-    <SendingForm id="ticket-form" sending={sending} onSubmit={submit}>
-      <label>
-        Subject
-        <input name="subject" required maxLength={120} />
-      </label>
-      <label>
-        Server
-        <select name="vmid">
-          <option value="">None in particular</option>
-          {servers.filter((s) => !s.sharedBy).map((s) => <option key={s.vmid} value={s.vmid}>{s.name}</option>)}
-        </select>
-      </label>
+    <SendingForm id="ticket-form" sending={sending} onSubmit={submit} cancel={cancel}>
+      <h2 className="h2">New request</h2>
+      <div className="pair">
+        <label>
+          Subject
+          {/* Asked for with the button: the person writes at once. */}
+          <input name="subject" required maxLength={120} autoFocus={!!cancel} />
+        </label>
+        <label>
+          Server
+          <select name="vmid">
+            <option value="">None in particular</option>
+            {servers.filter((s) => !s.sharedBy).map((s) => <option key={s.vmid} value={s.vmid}>{s.name}</option>)}
+          </select>
+        </label>
+      </div>
       <label>
         Message
         <textarea name="body" className="msg-field" required maxLength={5000} rows={6} />
@@ -140,7 +142,7 @@ function Thread({ id, nameOf, open }: { id: number; nameOf(t: Ticket): string } 
     open(null);
   }, [thread.isError]);
 
-  if (!thread.data) return <div className="detail-inner"><p className="muted">Loading…</p></div>;
+  if (!thread.data) return <div className="detail-inner support"><p className="muted">Loading…</p></div>;
   const { ticket, messages } = thread.data;
 
   const reply = (e: FormEvent<HTMLFormElement>) => {
@@ -156,31 +158,24 @@ function Thread({ id, nameOf, open }: { id: number; nameOf(t: Ticket): string } 
   };
   const close = () => post(`/api/tickets/${id}/close`).then(() => thread.refetch(), fail);
 
+  const name = nameOf(ticket);
   return (
-    <div className="detail-inner">
+    <div className="detail-inner support">
       <nav className="crumbs" aria-label="Breadcrumb">
         <button className="link-btn" data-support-back="" onClick={() => open(null)}><Icon name="back" size={16} /><span>Support</span></button>
       </nav>
       <div className="detail-head">
         <div>
           <h1>{ticket.subject}</h1>
-          <p className="muted plan-line ticket-line"><Tag ticket={ticket} /><span>{nameOf(ticket)}</span></p>
+          <p className="muted plan-line ticket-line"><State ticket={ticket} /><span>#{ticket.id}{name && ` · ${name}`}</span></p>
         </div>
         {ticket.state === 'open' && <button className="btn" data-ticket-close="" onClick={close}>Close request</button>}
       </div>
-      <ol className="thread">
-        {messages.map((m, n) => (
-          <li key={n} className={m.staff ? 'msg staff' : 'msg'}>
-            <p className="msg-head"><strong>{m.staff ? 'Support' : 'You'}</strong><span className="muted">{when(m.createdAt)}</span></p>
-            <p className="msg-body">{m.body}</p>
-          </li>
-        ))}
-      </ol>
-      <SendingForm id="ticket-reply" sending={sending} onSubmit={reply}>
+      <Messages lines={messages.map((m) => ({ staff: m.staff, who: m.staff ? 'Support' : 'You', at: when(m.createdAt), body: m.body }))} />
+      <SendingForm id="ticket-reply" sending={sending} onSubmit={reply} hint={ticket.state === 'closed' ? 'Sending opens the request again.' : ''}>
         <label>
           Reply
           <textarea name="body" className="msg-field" required maxLength={5000} rows={4} />
-          {ticket.state === 'closed' && <span className="hint">Sending opens the request again.</span>}
         </label>
       </SendingForm>
     </div>
@@ -201,14 +196,18 @@ function useSending() {
   return { error, refuse, busy, send };
 }
 
-function SendingForm({ id, sending, onSubmit, children }: { id: string; sending: ReturnType<typeof useSending>; onSubmit(e: FormEvent<HTMLFormElement>): void; children: ReactNode }) {
+function SendingForm({ id, sending, onSubmit, cancel, hint, children }: {
+  id: string; sending: ReturnType<typeof useSending>; onSubmit(e: FormEvent<HTMLFormElement>): void; cancel?: () => void; hint?: string; children: ReactNode;
+}) {
   return (
-    <>
-      <form id={id} className="runner-form" noValidate autoComplete="off" onSubmit={onSubmit}>
-        {children}
-        <div className="row"><button className="btn primary" disabled={sending.busy}>Send</button></div>
-      </form>
+    <form id={id} className="ticket-form" noValidate autoComplete="off" onSubmit={onSubmit}>
+      {children}
+      <div className="row">
+        <button className="btn primary" disabled={sending.busy}>Send</button>
+        {cancel && <button type="button" className="btn ghost" onClick={cancel}>Cancel</button>}
+        {hint && <span className="hint">{hint}</span>}
+      </div>
       <p id="ticket-error" className="form-error" role="alert">{sending.error}</p>
-    </>
+    </form>
   );
 }

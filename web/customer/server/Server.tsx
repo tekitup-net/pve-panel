@@ -193,7 +193,7 @@ function Pending({ vm, back }: { vm: ServerSummary } & Pick<ServerProps, 'back'>
         {vm.state === 'suspended' && (
           <>
             <p>We suspended this server because of how it was used. Nobody can start it, open it or change it{vm.sharedBy ? '' : ', and you cannot create another one'}.</p>
-            <p>Its files are kept for now. To ask why or to reply, write to <a href="mailto:support@tekitup.net">support@tekitup.net</a> with the number {vm.vmid}.</p>
+            <p>Its files are kept for now. To ask why or to reply, write to us in <a href="#support">Support</a>.</p>
           </>
         )}
         {vm.state === 'deleting' && <p className="progress-step"><span className="spinner" aria-hidden="true" />Deleting the server and its disks…</p>}
@@ -201,7 +201,7 @@ function Pending({ vm, back }: { vm: ServerSummary } & Pick<ServerProps, 'back'>
           <>
             <p>Setting up this server didn't work.</p>
             {vm.error && <p className="error-box">{vm.error}</p>}
-            <p className="muted">Remove it and try again, or contact support if it keeps happening.</p>
+            <p className="muted">Remove it and try again, or ask us in <a href="#support">Support</a> if it keeps happening.</p>
           </>
         )}
       </div>
