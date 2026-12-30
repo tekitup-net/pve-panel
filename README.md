@@ -99,6 +99,7 @@ named by `PW_CHROMIUM_PATH`.
 | `src/db.ts` | The tables, and how a request travels between the panel and the provisioning |
 | `web/customer/`, `web/admin/` | The two interfaces, one folder per page |
 | `web/shared/` | What both interfaces use: sign-in, styles, icons, the API client |
+| `machines/` | What the other machines run to talk to the panel: `provisioning.py`, the orders that the provisioning may give over SSH, and `gateway-lists.py`, how the gateway reads the websites and the ports |
 | `test/` | `unit`, `api`, `pages`, `e2e`, and `support` for what they share |
 | `DESIGN.md` | The rules of the look: colors, spacing, components |
 
