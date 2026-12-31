@@ -296,5 +296,25 @@ try {
   await tab(h, 'settings', '[data-rename]');
   ok('phone: nothing overflows on the settings', await h.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   const d = await open(LENA, 'dark'); await d.click('.server-row:has-text("web01")'); await d.waitForSelector('#charts .chart'); await shot(d, 'server-dark');
+
+  // ---- How full the disk is: what the agent inside a running server tells
+  const GB = 2 ** 30;
+  const at = async (p, wait = '#disk-use') => { await p.goto(`${st.customerUrl}/#102`); await p.reload(); await p.waitForSelector(wait); };
+  await at(d, '#charts .chart');
+  ok('disk: only its size while nothing inside tells', /Disk 10 GB$/.test(await text(d, '.specs')) && await d.locator('#disk-use').count() === 0, await text(d, '.specs'));
+  two.fsinfo = [{ mountpoint: '/', 'used-bytes': 12 * GB, 'total-bytes': 31 * GB }];
+  await at(d);
+  ok('disk: how full, with a bar', await text(d, '#disk-use') === '12 of 31 GB' && (await d.locator('#disk-use .meter:not(.high) i').getAttribute('style')).startsWith('width: 38.7'), await text(d, '#disk-use'));
+  await shot(d, 'server-disk');
+  two.fsinfo[0]['used-bytes'] = 29 * GB;
+  await at(d, '#disk-use .meter.high');
+  ok('disk: nearly full, the bar says it', await text(d, '#disk-use') === '29 of 31 GB'); await shot(d, 'server-disk-dark');
+  await at(h, '#disk-use .meter.high');
+  ok('phone: nothing overflows with the bar', await h.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); await shot(h, 'server-disk-phone');
+  const f = await (await b.newContext({ viewport: { width: 1300, height: 1000 }, locale: 'fr-FR' })).newPage();
+  f.on('pageerror', (e) => errs.push(String(e)));
+  await f.goto(st.customerUrl); await f.fill('[name=email]', LENA); await f.fill('[name=password]', PASSWORD); await f.keyboard.press('Enter'); await f.waitForSelector('.server-row');
+  await at(f);
+  ok('disk: in French', await text(f, '#disk-use') === '29 sur 31 Go', await text(f, '#disk-use')); await shot(f, 'server-disk-french');
   ok('no error', !errs.length, errs.join());
 } catch (e) { console.log('FAIL ', e.message.slice(0, 700)); process.exitCode = 1; } finally { await b.close(); db.close(); await st.stop(); }

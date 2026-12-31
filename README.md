@@ -47,7 +47,7 @@ A member signs in with their school account, a password or a passkey, and gets f
 
 | Service | What the member does |
 | --- | --- |
-| Servers | Asks for a virtual machine, chooses its system and its size, starts and stops it, opens its console, takes snapshots, reinstalls it, shares it with another member, connects it to the server of another member |
+| Servers | Asks for a virtual machine, chooses its system and its size, starts and stops it, opens its console, takes snapshots, reinstalls it, shares it with another member, connects it to the server of another member, sees how full its disk is and gets an email when it is nearly full |
 | Runners | Gives the token of a GitHub, GitLab, Forgejo or Gitea project and gets a CI machine of their own |
 | Websites | Gets a name under a domain of the association for a server |
 | Ports | Opens a port of a public IPv4 address to a port of a server, over TCP, UDP or both |

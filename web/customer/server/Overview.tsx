@@ -26,6 +26,9 @@ export function Overview({ vm, fresh, power }: { vm: ServerDetail; fresh: number
       <div key={ip}><span className="mono">{ip}</span>{/^10\./.test(ip) && <> <span className="muted">{t('private, not reachable from the Internet')}</span></>}</div>
     ));
   };
+  // The unit once when both have the same, "12 of 31 GB": the cell is narrow.
+  const [used, max] = vm.disk ? [bytes(vm.disk.used), bytes(vm.disk.total)] : [];
+  const diskUsed = used?.split(' ')[1] === max?.split(' ')[1] ? used?.split(' ')[0] : used;
   // TekitUp: a server has a private IPv4 address unless we gave it a public one by hand (the tag ip-…).
   const publicIpv4 = vm.ips?.some((ip) => !ip.includes(':') && !/^10\./.test(ip));
 
@@ -39,7 +42,15 @@ export function Overview({ vm, fresh, power }: { vm: ServerDetail; fresh: number
         </div>
         <div><dt><SpecIcon name="cpu" />{t('CPU cores')}</dt><dd>{vm.cores ?? '–'}</dd></div>
         <div><dt><SpecIcon name="memory" />{t('Memory')}</dt><dd>{vm.memoryMb ? bytes(vm.memoryMb * 1024 * 1024) : bytes(vm.maxmem)}</dd></div>
-        <div><dt><SpecIcon name="disk" />{t('Disk')}</dt><dd>{bytes(vm.maxdisk)}</dd></div>
+        <div>
+          <dt><SpecIcon name="disk" />{t('Disk')}</dt>
+          {vm.disk ? (
+            <dd id="disk-use">
+              {t('{used} of {max}', { used: diskUsed!, max: max! })}
+              <span className={vm.disk.used >= vm.disk.total * 0.9 ? 'meter high' : 'meter'}><i style={{ width: `${Math.min(100, (vm.disk.used / vm.disk.total) * 100)}%` }} /></span>
+            </dd>
+          ) : <dd>{bytes(vm.maxdisk)}</dd>}
+        </div>
       </dl>
       <dl className="specs cols-2">
         <div>

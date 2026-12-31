@@ -12,7 +12,7 @@ let db;
 const setup = (vmid) => db.prepare('SELECT setup FROM vms WHERE vmid = ?').get(vmid).setup;
 
 before(async () => {
-  stack = await startStack({ mail: true, env: { SETUP_CHECK_MS: '200' } });
+  stack = await startStack({ mail: true, env: { SETUP_CHECK_MS: '200', DISK_CHECK_MS: '200' } });
   lena = await stack.customerWith('lena@example.com');
   const admin = await stack.adminSession();
   db = new DatabaseSync(path.join(stack.dir, 'panel.db'));
@@ -48,6 +48,37 @@ test('a setup that ends: one email to the owner, and none while it goes on', asy
   assert.equal(stack.smtp.messages.length, 2);
   assert.match(stack.smtp.messages[1].subject, /^\[PVE Panel\] .+ is ready$/);
   assert.equal(setup(101), null);
+});
+
+test('a disk that is nearly full: its page shows it, and its owner gets one email until it went down again', async () => {
+  const GB = 2 ** 30;
+  const fill = (used) => { stack.mock.vms.get(102).fsinfo = [{ mountpoint: '/boot', 'used-bytes': GB, 'total-bytes': GB }, { mountpoint: '/', 'used-bytes': used * GB, 'total-bytes': 10 * GB }]; };
+  stack.smtp.messages.length = 0;
+  assert.equal((await lena.get('/api/vms/102')).json.disk, null, 'nothing inside it tells');
+  assert.equal((await lena.get('/api/vms/101')).json.disk, null, 'stopped');
+
+  fill(5);
+  assert.deepEqual((await lena.get('/api/vms/102')).json.disk, { used: 5 * GB, total: 10 * GB }, 'the root filesystem, not the fullest one');
+  await sleep(700);
+  assert.equal(stack.smtp.messages.length, 0, 'half full: no email');
+
+  fill(9.5);
+  await waitFor(() => stack.smtp.messages.length >= 1, { what: 'the email of the full disk' });
+  fill(8.7); // still over 85%: it has not really gone down
+  await sleep(700);
+  fill(9.9);
+  await sleep(700);
+  assert.equal(stack.smtp.messages.length, 1, 'once');
+  const [mail] = stack.smtp.messages;
+  assert.deepEqual([mail.to, mail.subject], ['lena@example.com', '[PVE Panel] The disk of web is almost full']);
+  assert.ok(mail.text.includes('It is 95% full.') && mail.text.includes(`${stack.customerUrl}/#102`) && mail.html.includes('Open the server'), mail.text);
+
+  fill(4);
+  await waitFor(() => db.prepare('SELECT disk_told FROM vms WHERE vmid = 102').get().disk_told === 0, { what: 'the disk that went down' });
+  fill(9.2);
+  await waitFor(() => stack.smtp.messages.length >= 2, { what: 'the email of the disk that is full again' });
+  delete stack.mock.vms.get(102).fsinfo;
+  stack.smtp.messages.length = 0;
 });
 
 test('the emails follow the language a person reads the panel in', async () => {

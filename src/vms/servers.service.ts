@@ -5,7 +5,7 @@ import { config } from '../config.js';
 import { pve, guestPath, invalidateGuestCache, bootDiskKey, diskSizeGb } from '../pve.js';
 import { versionInfo } from '../version.js';
 import { currentNotice } from '../appearance.js';
-import { emailConfigured, readyMessage, sendMail } from '../mail.js';
+import { diskMessage, emailConfigured, readyMessage, sendMail } from '../mail.js';
 import type { Account, SignedIn } from '../common/types.js';
 import {
   fixedIps, guests, hasSuspended, isCustom, isSuspended, ownedGuest, usableGuest, usableRows,
@@ -147,6 +147,40 @@ async function containerIps(path: string) {
   }
 }
 
+/** How full the disk is: a container says it to Proxmox, and the agent of a VM reads its root filesystem. */
+async function diskUse(type: string, path: string, self: { disk?: number; maxdisk?: number }) {
+  if (type === 'lxc') return self.maxdisk ? { used: self.disk ?? 0, total: self.maxdisk } : null;
+  try {
+    const data = await pve.get<{ result?: { mountpoint: string; 'used-bytes'?: number; 'total-bytes'?: number }[] } | null>(`${path}/agent/get-fsinfo`);
+    const root = data?.result?.find((f) => f.mountpoint === '/');
+    return root?.['total-bytes'] ? { used: root['used-bytes'] ?? 0, total: root['total-bytes'] } : null;
+  } catch {
+    return null; // no agent, or one that does not know the question
+  }
+}
+
+// TekitUp: a full disk stops a server without a word. The owner is told once, and again only after it went back under 85%.
+const FULL = 0.9;
+const EASED = 0.85;
+const tellDisk = db.prepare('UPDATE vms SET disk_told = ? WHERE vmid = ? AND disk_told != ?');
+async function checkDisks() {
+  if (!emailConfigured()) return;
+  const rows = all<{ vmid: number; email: string; lang: string | null; name: string }>(
+    "SELECT v.vmid, u.email, u.lang, COALESCE(v.label, 'Server ' || v.vmid) AS name FROM vms v JOIN users u ON u.id = v.user_id WHERE v.state = 'ready'");
+  const listed = await guests();
+  for (const r of rows) { // one at a time: nothing here is in a hurry
+    const guest = listed.get(r.vmid);
+    const disk = guest?.status === 'running' ? await diskUse(guest.type, guestPath(guest), guest) : null;
+    if (!disk) continue;
+    const share = disk.used / disk.total;
+    if (share < EASED) tellDisk.run(0, r.vmid, 0);
+    else if (share >= FULL && tellDisk.run(1, r.vmid, 1).changes) {
+      sendMail({ to: r.email, ...diskMessage({ vmid: r.vmid, name: r.name, percent: Math.floor(share * 100), lang: r.lang }) }).catch(() => {});
+    }
+  }
+}
+setInterval(() => checkDisks().catch(() => {}), Number(process.env.DISK_CHECK_MS) || 30 * 60_000).unref();
+
 /**
  * TekitUp: ends the setup of the servers whose system has finished, and tells each owner by email.
  * Asked by the page of the owner and by the clock below: whichever writes first sends the email, once.
@@ -224,9 +258,11 @@ export class ServersService {
     if (ostype && ostype !== row.ostype) saveOstype.run(ostype, row.vmid);
     row.ostype = ostype ?? row.ostype;
 
-    const ips = status.status !== 'running' ? null
-      : guest.type === 'lxc' ? await containerIps(path)
-        : status.agent ? await guestIps(path) : null;
+    const inside = status.status === 'running' && (guest.type === 'lxc' || !!status.agent);
+    const [ips, disk] = !inside ? [null, null] : await Promise.all([
+      guest.type === 'lxc' ? containerIps(path) : guestIps(path),
+      diskUse(guest.type, path, status),
+    ]);
 
     // CPU/memory changes that wait for a restart by Proxmox
     let pendingSize = null;
@@ -259,6 +295,7 @@ export class ServersService {
       resizable: !row.owner_email && !isCustom(cfg),
       deletable: !row.owner_email && !isCustom(cfg),
       sizeRefused: row.resize === 'full',
+      disk,
       netin: status.netin ?? 0,
       netout: status.netout ?? 0,
     };

@@ -214,6 +214,19 @@ export function readyMessage({ vmid, name, lang }: { vmid: number; name: string;
   };
 }
 
+// ---- A disk that is nearly full (TekitUp) --------------------------------------------------
+export function diskMessage({ vmid, name, percent, lang }: { vmid: number; name: string; percent: number; lang?: Lang }): Message {
+  const panel = emailSettings().panelUrl;
+  const title = say(lang, `The disk of ${name} is almost full`, `Le disque de ${name} est presque plein`);
+  const body = say(lang, `It is ${percent}% full. Free some space, or make it bigger in the Settings of the server.`,
+    `Il est plein à ${percent} %. Libérez de la place, ou agrandissez-le dans les Réglages du serveur.`);
+  return {
+    subject: `[${config.brand.name}] ${title}`,
+    text: `${title}\n\n${body}${panel ? `\n${panel}/#${vmid}` : ''}`,
+    html: layout({ title, paragraphs: [esc(body)], button: panel ? { href: `${panel}/#${vmid}`, label: say(lang, 'Open the server', 'Ouvrir le serveur') } : null, lang }),
+  };
+}
+
 // ---- Somebody an admin approves (TekitUp) --------------------------------------------------
 // They signed in, were not in the list of members, and read that they had to wait: nothing else tells them it is over.
 export function approvedMessage({ lang }: { lang?: Lang }): Message {

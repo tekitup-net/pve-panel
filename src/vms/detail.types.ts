@@ -38,6 +38,8 @@ export interface ServerDetail extends ServerSummary {
   deletable: boolean;
   /** We had no room for the size that was asked. */
   sizeRefused: boolean;
+  /** Bytes used and in all on its root filesystem. null: it is stopped, or nothing inside it tells. */
+  disk: { used: number; total: number } | null;
   /** Bytes received and sent since it started. */
   netin: number;
   netout: number;

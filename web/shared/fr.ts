@@ -268,6 +268,7 @@ export const fr: Record<string, string> = {
   '{system}. It takes a few minutes.': '{system}. Cela prend quelques minutes.',
   'Creating…': 'Création…',
   '{used} of {max} used': '{used} sur {max} utilisés',
+  '{used} of {max}': '{used} sur {max}',
   '{n} available': '{n} disponibles',
   'Changing it later erases the server. Not sure? Keep Ubuntu.': 'Le changer plus tard efface le serveur. Un doute\u00a0? Gardez Ubuntu.',
   'Left in your quota: {cores} CPU cores, {memory} memory, {disk} GB disk. You can change the size later, but a disk never gets smaller.': 'Reste dans votre quota\u00a0: {cores} cœurs, {memory} de mémoire, {disk} Go de disque. Vous pourrez changer la taille plus tard, mais un disque ne rétrécit jamais.',

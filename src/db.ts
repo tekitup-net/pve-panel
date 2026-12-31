@@ -350,6 +350,7 @@ db.exec(`
 // and owner change (admin interface, CLI, self-service creation).
 addColumn('vms', 'assigned_at', 'TEXT');
 addColumn('vms', 'setup', 'INTEGER'); // TekitUp: see "how a request travels"
+addColumn('vms', 'disk_told', 'INTEGER NOT NULL DEFAULT 0'); // TekitUp: the owner was told that the disk is nearly full
 // TekitUp: who else may use a server. By address, so that someone who never signed in can be invited.
 db.exec(`
   CREATE TABLE IF NOT EXISTS vm_members (

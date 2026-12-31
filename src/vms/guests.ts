@@ -24,6 +24,8 @@ export interface ListedGuest extends Guest {
   maxcpu?: number;
   mem?: number;
   maxmem?: number;
+  /** Bytes used: Proxmox knows it for a container only. */
+  disk?: number;
   maxdisk?: number;
   uptime?: number;
   lock?: string;
@@ -45,7 +47,7 @@ export interface Config {
 }
 
 /** What Proxmox says of a server at this moment. */
-export interface Status { status: string; agent?: number; cpus?: number; maxmem?: number; netin?: number; netout?: number }
+export interface Status { status: string; agent?: number; cpus?: number; maxmem?: number; disk?: number; maxdisk?: number; netin?: number; netout?: number }
 
 export const guests = () => clusterGuests() as Promise<Map<number, ListedGuest>>;
 
