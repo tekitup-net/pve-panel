@@ -290,6 +290,8 @@ export const fr: Record<string, string> = {
   'Request sent': 'Demande envoyée',
   'Subject': 'Sujet',
   'None in particular': 'Aucun en particulier',
+  'Category': 'Catégorie',
+  'Runner': 'Runner',
   'Message': 'Message',
   'Write a message.': 'Écrivez un message.',
   'Close request': 'Fermer la demande',

@@ -27,10 +27,15 @@ try {
   await h.waitForSelector('#nav-support'); ok('menu: Support, without a number', await h.textContent('#nav-support .count') === '');
   await h.click('#nav-support'); await h.waitForSelector('#ticket-form');
   ok('no request yet: the form is the page, with nothing to cancel', await h.locator('.ticket-row, [data-new-ticket]').count() === 0 && await h.locator('#ticket-form button').count() === 1);
+  ok('what it is about: five cards, none chosen, and no server asked yet', (await h.locator('#ticket-form .choice').allInnerTexts()).map((x) => x.trim()).join() === 'Server,Network,Runner,Account,Other'
+    && await h.locator('#ticket-form input:checked').count() === 0 && await h.locator('#ticket-form [name=vmid]').count() === 0);
   await shot(h, 'support-empty');
   await h.click('#ticket-form button'); await h.waitForSelector('#ticket-error:not(:empty)');
   ok('empty form: refused with a sentence', await h.textContent('#ticket-error') === 'Write a subject and a message.');
-  await h.fill('#ticket-form [name=subject]', 'Port 22 is <b>closed</b>'); await h.selectOption('#ticket-form [name=vmid]', '101');
+  await h.click('#ticket-form .choice:has-text("Account")');
+  ok('Account: no server to choose', await h.locator('#ticket-form input:checked').getAttribute('value') === 'account' && await h.locator('#ticket-form [name=vmid]').count() === 0);
+  await h.click('#ticket-form .choice:has-text("Server")'); await h.waitForSelector('#ticket-form [name=vmid]');
+  await h.fill('#ticket-form [name=subject]', 'Port 22 is <b>closed</b>'); await h.selectOption('#ticket-form [name=vmid]', '101'); await shot(h, 'support-form');
   await h.fill('#ticket-form [name=body]', 'I cannot reach my server.\nSince this morning.'); await h.click('#ticket-form button');
   await h.waitForSelector('.thread .msg'); ok('sent: the request opens', await h.textContent('#detail h1') === 'Port 22 is <b>closed</b>' && await h.locator('#detail h1 b').count() === 0);
   ok('address of the request', new URL(h.url()).hash === '#support-1' && await h.textContent('#nav-support .count') === '1');
@@ -40,7 +45,7 @@ try {
   const ad = await page(st.adminUrl, ADMIN.email, ADMIN.password);
   await ad.waitForSelector('#nav-tickets .count.alert'); ok('admin: one request waits, in the menu', await ad.textContent('#nav-tickets .count.alert') === '1');
   await ad.click('#nav-tickets'); await ad.waitForSelector('[data-ticket-open]');
-  ok('admin: who, which server, and that it waits', /lena@epitech\.example · server 101 · \S.*\s+Waiting for us/.test(await ad.locator('#ticket-rows li').innerText()), await ad.locator('#ticket-rows li').innerText());
+  ok('admin: who, which server, and that it waits', /#1 · Server · lena@epitech\.example · server 101 · \S.*\s+Waiting for us/.test(await ad.locator('#ticket-rows li').innerText()), await ad.locator('#ticket-rows li').innerText());
   await shot(ad, 'admin-tickets');
   await ad.click('[data-ticket-open]'); await ad.waitForSelector('#ticket-answer');
   await h.fill('#ticket-reply [name=body]', 'I am typing this while'); // what the person types must stay when the answer arrives
@@ -57,7 +62,7 @@ try {
   await h.click('[data-ticket-close]'); await h.waitForSelector('.ticket-line :text-is("Closed")');
   ok('closed: no Close button, and a word on what a reply does', await h.locator('[data-ticket-close]').count() === 0 && await h.locator('.hint:text("Sending opens the request again.")').count() === 1);
   await h.click('[data-support-back]'); await h.waitForSelector('.ticket-row');
-  ok('list: the request, its number, its server and its state', /^Port 22 is <b>closed<\/b>\s+#1 · web01 · .+\s+Closed$/.test(await h.locator('.ticket-row').innerText()), await h.locator('.ticket-row').innerText());
+  ok('list: the request, its number, what it is about, its server and its state', /^Port 22 is <b>closed<\/b>\s+#1 · Server · web01 · .+\s+Closed$/.test(await h.locator('.ticket-row').innerText()), await h.locator('.ticket-row').innerText());
   ok('with a request, the form waits behind a button', await h.locator('#ticket-form').count() === 0);
   await h.click('[data-new-ticket]'); await h.waitForSelector('#ticket-form');
   ok('New request: the form, ready to write, and no second button', await h.evaluate(() => document.activeElement?.name) === 'subject' && await h.locator('[data-new-ticket]').count() === 0);

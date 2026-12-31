@@ -2,27 +2,27 @@
 //
 // A person writes to us from the panel, about one of their servers or not; we answer in the Tickets tab of the
 // administration. Each side gets an email when the other wrote, if email is set up. A request is open or closed, and
-// writing in a closed one opens it again. No attachments, no categories, no answers by email.
+// writing in a closed one opens it again. The person says what it is about with a category. No attachments, no answers by email.
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { db, audit, one, all } from '../db.js';
 import { config } from '../config.js';
 import { emailConfigured, sendMail, ticketMessage } from '../mail.js';
 import type { SignedIn } from '../common/types.js';
 import type {
-  AdminTicket, AdminTicketThread, NewTicket, Ticket, TicketList, TicketMessage, TicketThread,
+  AdminTicket, AdminTicketThread, Category, NewTicket, Ticket, TicketList, TicketMessage, TicketThread,
 } from './tickets.types.js';
 
 const MAX_OPEN = 5;
 
 // answered: the last message is ours, so it is the person who has something to read. unread: and they have not opened it since.
-const TICKETS = `SELECT t.id, t.subject, t.vmid, t.state, t.created_at AS createdAt, t.updated_at AS updatedAt,
+const TICKETS = `SELECT t.id, t.subject, t.category, t.vmid, t.state, t.created_at AS createdAt, t.updated_at AS updatedAt,
   COALESCE((SELECT m.staff FROM ticket_messages m WHERE m.ticket_id = t.id ORDER BY m.id DESC LIMIT 1), 0) AS answered,
   COALESCE((SELECT m.staff AND m.id > t.read_id FROM ticket_messages m WHERE m.ticket_id = t.id ORDER BY m.id DESC LIMIT 1), 0) AS unread`;
 
 /** SQLite has no booleans: what a row of TICKETS holds before shape(). */
 type Listed<T extends Ticket = Ticket> = Omit<T, 'answered' | 'unread'> & { answered: number; unread: number };
 /** What write() needs to know about a request. */
-interface Written { id: number; user_id: number; subject: string; vmid: number | null }
+interface Written { id: number; user_id: number; subject: string; category: Category; vmid: number | null }
 /** A row of the table tickets. */
 interface Row extends Written { state: Ticket['state'] }
 
@@ -47,9 +47,9 @@ export class TicketsService {
       throw new NotFoundException('Server not found');
     }
     // One statement: two requests at once cannot both pass the count.
-    const ticket = db.prepare(`INSERT INTO tickets (user_id, vmid, subject) SELECT :user, :vmid, :subject
+    const ticket = db.prepare(`INSERT INTO tickets (user_id, vmid, subject, category) SELECT :user, :vmid, :subject, :category
       WHERE (SELECT COUNT(*) FROM tickets WHERE user_id = :user AND state = 'open') < :max RETURNING *`)
-      .get({ user: req.account.id, vmid, subject: ask.subject.trim(), max: MAX_OPEN }) as Row | undefined;
+      .get({ user: req.account.id, vmid, subject: ask.subject.trim(), category: ask.category ?? 'other', max: MAX_OPEN }) as Row | undefined;
     if (!ticket) throw new ConflictException(`You have ${MAX_OPEN} open requests. Close one to open another.`);
     this.write(req, ticket, ask.body, false);
     audit(req, vmid, 'ticket_opened', { ticket: ticket.id });
@@ -132,7 +132,7 @@ export class TicketsService {
     const to = staff ? owner : config.support.email;
     if (!to || !emailConfigured()) return;
     // Not awaited: the message is kept whatever the mail server says.
-    sendMail({ to, ...ticketMessage({ id: ticket.id, subject: ticket.subject, body: text.trim(), staff, from: owner, vmid: ticket.vmid, lang }) })
+    sendMail({ to, ...ticketMessage({ id: ticket.id, subject: ticket.subject, category: ticket.category, body: text.trim(), staff, from: owner, vmid: ticket.vmid, lang }) })
       .catch((err: Error) => req.log.warn({ err: err.message, ticket: ticket.id }, 'ticket email not sent'));
   }
 

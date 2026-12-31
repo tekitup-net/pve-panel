@@ -258,15 +258,17 @@ export function mailNotice(text: string, done: (sent: number, failed: number) =>
 
 // ---- Support requests (TekitUp) -----------------------------------------------------------
 // staff: our answer, for the person. Otherwise a request or a reply of the person, for us.
-export function ticketMessage({ id, subject, body, staff, from, vmid, lang: theirs }: {
-  id: number; subject: string; body: string; staff: boolean; from?: string; vmid?: number | null; lang?: Lang;
+export function ticketMessage({ id, subject, category, body, staff, from, vmid, lang: theirs }: {
+  id: number; subject: string; category?: string; body: string; staff: boolean; from?: string; vmid?: number | null; lang?: Lang;
 }): Message {
   const lang = staff ? theirs : null; // we read ours in English
   const panel = staff ? emailSettings().panelUrl : config.oidc.publicUrl.admin;
   const title = staff ? say(lang, 'We answered your request', 'Nous avons répondu à votre demande') : `Request from ${from}${vmid ? `, server ${vmid}` : ''}`;
   const where = staff ? say(lang, 'Reply in the panel, not to this email.', 'Répondez dans le panel, pas à cet e-mail.') : 'Answer in the Tickets tab of the administration.';
+  // For us only: the person chose it, and reads the subject as they wrote it.
+  const about = !staff && category && category !== 'other' ? `${category[0].toUpperCase()}${category.slice(1)}: ` : '';
   return {
-    subject: `[${config.brand.name} #${id}] ${subject}`,
+    subject: `[${config.brand.name} #${id}] ${about}${subject}`,
     text: `${title}\n\n${body}\n\n${where}${panel ? `\n${panel}${staff ? `/#support-${id}` : ''}` : ''}`,
     html: layout({
       title,

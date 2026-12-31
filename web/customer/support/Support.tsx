@@ -1,9 +1,10 @@
 // TekitUp: requests to us and our answers, in place of a separate ticket system. The API is src/tickets/.
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
-import type { Ticket, TicketList, TicketThread } from '../../../src/tickets/tickets.types.ts';
+import type { Category, NewTicket, Ticket, TicketList, TicketThread } from '../../../src/tickets/tickets.types.ts';
 import type { Server } from '../../../src/vms/vms.types.ts';
 import { get, post } from '../../shared/api.ts';
+import { CATEGORY_ICON } from '../../shared/categories.ts';
 import { Icon } from '../../shared/Icon.tsx';
 import { Messages } from '../../shared/Messages.tsx';
 import { fail, toast } from '../../shared/ui.ts';
@@ -23,6 +24,9 @@ export interface SupportProps {
 
 const EVERY = 10_000; // an answer shows by itself
 const LIST = ['tickets'];
+const NAMES: Record<Category, string> = { server: t('Server'), network: t('Network'), runner: t('Runner'), account: t('Account'), other: t('Other') };
+/** In the line under a subject. 'other' says nothing: it is every request that has no category. */
+const about = (ticket: Ticket) => (ticket.category === 'other' ? '' : ` · ${NAMES[ticket.category]}`);
 
 const when = (utc: string) => new Date(`${utc.replace(' ', 'T')}Z`)
   .toLocaleString(lang, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -67,10 +71,10 @@ function Requests({ list, servers, nameOf, open }: { list: TicketList; servers: 
           {tickets.map((one) => (
             <li key={one.id}>
               <a href={`#support-${one.id}`} data-ticket={one.id} className={one.unread ? 'ticket-row unread' : 'ticket-row'} onClick={(e) => { e.preventDefault(); open(one.id); }}>
-                <span className="os-tile"><Icon name="mail" size={20} /></span>
+                <span className="os-tile"><Icon name={CATEGORY_ICON[one.category]} size={20} /></span>
                 <span className="row-main">
                   <span className="row-name">{one.subject}</span>
-                  <span className="row-facts">#{one.id}{nameOf(one) && ` · ${nameOf(one)}`} · {when(one.updatedAt)}</span>
+                  <span className="row-facts">#{one.id}{about(one)}{nameOf(one) && ` · ${nameOf(one)}`} · {when(one.updatedAt)}</span>
                 </span>
                 <State ticket={one} />
               </a>
@@ -85,6 +89,9 @@ function Requests({ list, servers, nameOf, open }: { list: TicketList; servers: 
 function NewRequest({ servers, open, cancel }: Pick<SupportProps, 'servers' | 'open'> & { cancel?: () => void }) {
   const client = useQueryClient();
   const sending = useSending();
+  const [category, setCategory] = useState<Category | null>(null);
+  // Only these two are about one server.
+  const withServer = category === 'server' || category === 'network';
 
   const submit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -93,7 +100,7 @@ function NewRequest({ servers, open, cancel }: Pick<SupportProps, 'servers' | 'o
     const [subject, body] = [String(typed.get('subject')).trim(), String(typed.get('body')).trim()];
     if (!subject || !body) return sending.refuse(t('Write a subject and a message.'));
     sending.send(async () => {
-      const { id } = await post<{ id: number }>('/api/tickets', { subject, body, vmid: Number(typed.get('vmid')) || null });
+      const { id } = await post<{ id: number }>('/api/tickets', { subject, body, category: category ?? 'other', vmid: Number(typed.get('vmid')) || null } satisfies NewTicket);
       form.reset();
       toast(t('Request sent'));
       await client.invalidateQueries({ queryKey: LIST });
@@ -104,19 +111,30 @@ function NewRequest({ servers, open, cancel }: Pick<SupportProps, 'servers' | 'o
   return (
     <SendingForm id="ticket-form" sending={sending} onSubmit={submit} cancel={cancel}>
       <h2 className="h2">{t('New request')}</h2>
-      <div className="pair">
+      <div className="choices" role="radiogroup" aria-label={t('Category')}>
+        {(Object.keys(CATEGORY_ICON) as Category[]).map((id) => (
+          <label key={id} className="choice">
+            <input type="radio" name="category" value={id} onChange={() => setCategory(id)} />
+            <span className="os-tile choice-ico os-linux"><Icon name={CATEGORY_ICON[id]} size={18} /></span>
+            <span><strong>{NAMES[id]}</strong></span>
+          </label>
+        ))}
+      </div>
+      <div className={withServer ? 'pair' : undefined}>
         <label>
           {t('Subject')}
           {/* Asked for with the button: the person writes at once. */}
           <input name="subject" required maxLength={120} autoFocus={!!cancel} />
         </label>
-        <label>
-          {t('Server')}
-          <select name="vmid">
-            <option value="">{t('None in particular')}</option>
-            {servers.filter((s) => !s.sharedBy).map((s) => <option key={s.vmid} value={s.vmid}>{s.name}</option>)}
-          </select>
-        </label>
+        {withServer && (
+          <label>
+            {t('Server')}
+            <select name="vmid">
+              <option value="">{t('None in particular')}</option>
+              {servers.filter((s) => !s.sharedBy).map((s) => <option key={s.vmid} value={s.vmid}>{s.name}</option>)}
+            </select>
+          </label>
+        )}
       </div>
       <label>
         {t('Message')}
@@ -168,7 +186,7 @@ function Thread({ id, nameOf, open }: { id: number; nameOf(t: Ticket): string } 
       <div className="detail-head">
         <div>
           <h1>{ticket.subject}</h1>
-          <p className="muted plan-line ticket-line"><State ticket={ticket} /><span>#{ticket.id}{name && ` · ${name}`}</span></p>
+          <p className="muted plan-line ticket-line"><State ticket={ticket} /><span>#{ticket.id}{about(ticket)}{name && ` · ${name}`}</span></p>
         </div>
         {ticket.state === 'open' && <button className="btn" data-ticket-close="" onClick={close}>{t('Close request')}</button>}
       </div>

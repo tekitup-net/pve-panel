@@ -1084,6 +1084,12 @@ textarea.msg-field { font-family: inherit; font-size: 15px; font-weight: 400; }
 /* What a person writes reads as a letter: the subject as light as the message. */
 .ticket-form input, .ticket-form select { font-weight: 400; }
 .ticket-form .pair { display: grid; grid-template-columns: 2fr 1fr; gap: 14px; }
+/* What the request is about: five small cards on one line, the card itself is the button */
+.ticket-form .choices { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
+.ticket-form .choice { padding: 10px; }
+.ticket-form .choice input { position: absolute; opacity: 0; pointer-events: none; }
+.ticket-form .choice:has(input:focus-visible) { outline: 2px solid var(--signal); outline-offset: 2px; }
+.support > .segmented { margin-bottom: 14px; max-width: 100%; flex-wrap: wrap; }
 .ticket-form .row .hint { margin-left: auto; }
 .ticket-form .form-error:empty { display: none; }
 @media (max-width: 600px) {

@@ -1,8 +1,9 @@
 // TekitUp: the support requests of the panel (src/tickets/): those that wait for us first.
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { type FormEvent, useEffect, useRef } from 'react';
-import type { AdminTicket, AdminTicketThread, Ticket } from '../../../src/tickets/tickets.types.ts';
+import { type FormEvent, useEffect, useRef, useState } from 'react';
+import type { AdminTicket, AdminTicketThread, Category, Ticket } from '../../../src/tickets/tickets.types.ts';
 import { get, post } from '../../shared/api.ts';
+import { CATEGORY_ICON } from '../../shared/categories.ts';
 import { Icon } from '../../shared/Icon.tsx';
 import { Messages } from '../../shared/Messages.tsx';
 import { fail, toast } from '../../shared/ui.js';
@@ -19,6 +20,10 @@ export interface TicketsProps {
 }
 
 const LIST = ['admin', 'tickets'];
+const CATEGORIES = Object.keys(CATEGORY_ICON) as Category[];
+const named = (category: Category) => category[0].toUpperCase() + category.slice(1);
+/** In the line under a subject. 'other' says nothing: it is every request that has no category. */
+const about = (ticket: Ticket) => (ticket.category === 'other' ? '' : ` · ${named(ticket.category)}`);
 
 /** The colour is for what waits for us, as "Answered" is for the person in the panel. */
 function State({ ticket }: { ticket: Ticket }) {
@@ -83,7 +88,7 @@ export function Tickets({ id, known, seen }: TicketsProps) {
           <h1>{t.subject}</h1>
           <p className="muted plan-line ticket-line fact-line">
             <State ticket={t} />
-            <span>#{t.id} · {t.email}{t.vmid && <> · <a href={`#servers-${t.vmid}`}>server {t.vmid}</a></>}</span>
+            <span>#{t.id}{about(t)} · {t.email}{t.vmid && <> · <a href={`#servers-${t.vmid}`}>server {t.vmid}</a></>}</span>
           </p>
         </div>
         <button className="btn" data-ticket-state={other} onClick={() => moveTo(other)}>{t.state === 'closed' ? 'Open again' : 'Close'}</button>
@@ -105,18 +110,27 @@ export function Tickets({ id, known, seen }: TicketsProps) {
 
 function Requests({ tickets }: { tickets: AdminTicket[] }) {
   const opened = tickets.filter((t) => t.state === 'open');
+  const [only, setOnly] = useState<Category | null>(null);
+  const shown = only ? tickets.filter((t) => t.category === only) : tickets;
   return (
     <div className="support">
       <Head title="Tickets" line={<span id="ticket-summary">{opened.filter((t) => !t.answered).length} waiting for an answer, {opened.length} open</span>} />
-      {tickets.length ? (
+      {tickets.length > 0 && (
+        <div className="segmented" role="group" aria-label="Category">
+          {[null, ...CATEGORIES].map((c) => (
+            <button key={c ?? 'all'} type="button" data-ticket-filter={c ?? 'all'} aria-pressed={only === c} onClick={() => setOnly(c)}>{c ? named(c) : 'All'}</button>
+          ))}
+        </div>
+      )}
+      {shown.length ? (
         <ul className="rows" id="ticket-rows">
-          {tickets.map((t) => (
+          {shown.map((t) => (
             <li key={t.id}>
               <a className="ticket-row" href={`#tickets-${t.id}`} data-ticket-open={t.id}>
-                <span className="os-tile"><Icon name="mail" size={20} /></span>
+                <span className="os-tile"><Icon name={CATEGORY_ICON[t.category]} size={20} /></span>
                 <span className="row-main">
                   <span className="row-name">{t.subject}</span>
-                  <span className="row-facts">#{t.id} · {t.email}{t.vmid ? ` · server ${t.vmid}` : ''} · {utc(t.updatedAt).toLocaleString()}</span>
+                  <span className="row-facts">#{t.id}{about(t)} · {t.email}{t.vmid ? ` · server ${t.vmid}` : ''} · {utc(t.updatedAt).toLocaleString()}</span>
                 </span>
                 <State ticket={t} />
               </a>

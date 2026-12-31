@@ -1,8 +1,12 @@
 // What the API says about support requests. The interface (web/) reads these types too, so both sides agree.
 
+/** What a request is about. The person chooses it; without a choice it is 'other'. */
+export type Category = 'server' | 'network' | 'runner' | 'account' | 'other';
+
 export interface Ticket {
   id: number;
   subject: string;
+  category: Category;
   vmid: number | null;
   state: 'open' | 'closed';
   createdAt: string;
@@ -33,6 +37,7 @@ export interface TicketThread {
 export interface NewTicket {
   subject: string;
   body: string;
+  category?: Category;
   vmid?: number | null;
 }
 

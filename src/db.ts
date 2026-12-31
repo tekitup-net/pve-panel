@@ -258,6 +258,8 @@ CREATE TABLE IF NOT EXISTS ticket_messages (
 )`);
 // The last message that the person saw, for the number in the menu: an answer of ours after it is unread.
 addColumn('tickets', 'read_id', 'INTEGER NOT NULL DEFAULT 0');
+// What the request is about, as the person chose it: see Category in tickets/tickets.types.ts.
+addColumn('tickets', 'category', "TEXT NOT NULL DEFAULT 'other'");
 // TekitUp: the list of members, kept in the Members tab. provision-fr-mlh1 reads it and makes servers for these people only.
 db.exec('CREATE TABLE IF NOT EXISTS students (email TEXT PRIMARY KEY, added_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)');
 addColumn('vms', 'reinstall', 'TEXT');

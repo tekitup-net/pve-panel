@@ -102,15 +102,19 @@ try {
   ok('tickets: nothing yet, and no number in the menu', await text('#ticket-rows') === 'Nothing yet.' && await text('#ticket-summary') === '0 waiting for an answer, 0 open'
     && await number('tickets') === '');
   await c.post('/api/tickets', { subject: 'Port 22 is <b>closed</b>', body: 'I cannot reach my server.\nSince this morning.', vmid: 101 });
-  await sleep(1100); await c.post('/api/tickets', { subject: 'A question', body: 'How many servers may I have?' }); // a second apart: the newest is first
+  await sleep(1100); await c.post('/api/tickets', { subject: 'A question', body: 'How many servers may I have?', category: 'account' }); // a second apart: the newest is first
   await tab('tickets'); await ad.waitForSelector('[data-ticket-open]');
   ok('tickets: how many wait, in the menu and above the list', await number('tickets') === '2' && await ad.getAttribute('#nav-tickets .count.alert', 'title') === 'Waiting for an answer'
     && await text('#ticket-summary') === '2 waiting for an answer, 2 open');
   // When a request last changed, as the page writes it.
   const when = (id) => ad.evaluate((at) => new Date(`${at.replace(' ', 'T')}Z`).toLocaleString(), db.prepare('SELECT updated_at AS at FROM tickets WHERE id = ?').get(id).at);
-  ok('tickets: the newest first, with who, which server, the state and when', await text('#ticket-rows') === `A question #2 · lena@epitech.example · ${await when(2)} Waiting for us Port 22 is <b>closed</b> #1 · lena@epitech.example · server 101 · ${await when(1)} Waiting for us`
+  ok('tickets: the newest first, with who, which server, the state and when', await text('#ticket-rows') === `A question #2 · Account · lena@epitech.example · ${await when(2)} Waiting for us Port 22 is <b>closed</b> #1 · lena@epitech.example · server 101 · ${await when(1)} Waiting for us`
     && await ad.locator('#ticket-rows .pill-busy').count() === 2 && await ad.locator('#ticket-rows b').count() === 0, await text('#ticket-rows'));
   await shot('tickets');
+  await ad.click('[data-ticket-filter="account"]');
+  ok('tickets: one category alone', await ad.locator('#ticket-rows li').count() === 1 && await ad.locator('[data-ticket-open="2"]').count() === 1 && await ad.getAttribute('[data-ticket-filter="account"]', 'aria-pressed') === 'true');
+  await ad.click('[data-ticket-filter="runner"]'); ok('tickets: a category with nothing says so', await text('#ticket-rows') === 'Nothing yet.');
+  await ad.click('[data-ticket-filter="all"]'); ok('tickets: all of them again', await ad.locator('#ticket-rows li').count() === 2);
   await ad.click('[data-ticket-open="1"]'); await ad.waitForSelector('#ticket-answer');
   ok('tickets: a request has its page, with who asks and about which server', await ad.textContent('#admin-body h1') === 'Port 22 is <b>closed</b>' && await text('.ticket-line') === 'Waiting for us #1 · lena@epitech.example · server 101'
     && await ad.getAttribute('.ticket-line a', 'href') === '#servers-101' && await ad.textContent('[data-ticket-state="closed"]') === 'Close' && hash() === '#tickets-1');
@@ -136,7 +140,7 @@ try {
   await ad.goBack(); await ad.waitForSelector('#ticket-answer'); await ad.goForward(); await ad.waitForSelector('[data-ticket-open]');
   ok('tickets: the Back button of the browser shows the request again', await ad.locator('#ticket-answer').count() === 0);
   await ad.click('[data-ticket-open="2"]'); await ad.waitForSelector('#ticket-answer');
-  ok('tickets: a request about no server', await text('.ticket-line') === 'Waiting for us #2 · lena@epitech.example' && await ad.locator('.ticket-line a').count() === 0);
+  ok('tickets: a request about no server', await text('.ticket-line') === 'Waiting for us #2 · Account · lena@epitech.example' && await ad.locator('.ticket-line a').count() === 0);
   await ad.fill('#ticket-answer [name=body]', 'Five.'); await ad.click('#ticket-answer button[value=close]'); await toasted('Answer sent, request closed'); await ad.waitForSelector('[data-ticket-open]');
   ok('tickets: Send and close returns to the list', /^Port 22 .* #1 .* Answered A question #2 .* Closed$/.test(await text('#ticket-rows')) && await text('#ticket-summary') === '0 waiting for an answer, 1 open'
     && await number('tickets') === '' && hash() === '#tickets' && db.prepare('SELECT state FROM tickets WHERE id = 2').get().state === 'closed', await text('#ticket-rows'));

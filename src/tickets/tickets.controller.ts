@@ -3,12 +3,13 @@ import { RouteConfig, RouteSchema } from '@nestjs/platform-fastify';
 import type { SignedIn } from '../common/types.js';
 import { TicketsService } from './tickets.service.js';
 import type {
-  AdminTicket, AdminTicketThread, Answer, NewMessage, NewState, NewTicket, TicketList, TicketThread,
+  AdminTicket, AdminTicketThread, Answer, Category, NewMessage, NewState, NewTicket, TicketList, TicketThread,
 } from './tickets.types.js';
 
 // What a person may send. Fastify checks it before the method runs, and answers 400 itself.
 const line = { type: 'string', maxLength: 120, pattern: '^[^\\r\\n]*\\S[^\\r\\n]*$' }; // one line, not blank: it goes in the subject of an email
 const text = { type: 'string', maxLength: 5000, pattern: '\\S' };
+const categories = ['server', 'network', 'runner', 'account', 'other'] satisfies Category[];
 const few = { rateLimit: { max: 20, timeWindow: '1 minute' } };
 const number = (id: string) => Number(id) || 0;
 
@@ -29,7 +30,7 @@ export class TicketsController {
       type: 'object',
       required: ['subject', 'body'],
       additionalProperties: false,
-      properties: { subject: line, body: text, vmid: { type: ['integer', 'null'], minimum: 100 } },
+      properties: { subject: line, body: text, category: { enum: categories }, vmid: { type: ['integer', 'null'], minimum: 100 } },
     },
   })
   open(@Req() req: SignedIn, @Body() ask: NewTicket): { id: number } {

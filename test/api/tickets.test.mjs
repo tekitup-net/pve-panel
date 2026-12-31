@@ -37,7 +37,8 @@ test('a person opens a request about their own server, and nobody else reads it'
   const { id } = made.json;
 
   const [mine] = (await lena.get('/api/tickets')).json.tickets;
-  assert.deepEqual({ id: mine.id, subject: mine.subject, vmid: mine.vmid, state: mine.state, answered: mine.answered }, { id, subject: ask.subject, vmid: 101, state: 'open', answered: false });
+  assert.deepEqual({ id: mine.id, subject: mine.subject, category: mine.category, vmid: mine.vmid, state: mine.state, answered: mine.answered },
+    { id, subject: ask.subject, category: 'other', vmid: 101, state: 'open', answered: false });
   assert.deepEqual((await lena.get(`/api/tickets/${id}`)).json.messages.map((m) => [m.staff, m.body]), [[false, ask.body]]);
 
   assert.deepEqual((await tom.get('/api/tickets')).json.tickets, []);
@@ -95,7 +96,13 @@ test('five open requests at most, and they go with the account', async () => {
   assert.match((await lena.post('/api/tickets', { subject: 'Question 6', body: 'Hello' })).json.error, /You have 5 open requests/);
   assert.equal((await lena.post('/api/tickets/5/close')).status, 204);
   assert.equal((await lena.post('/api/tickets', { subject: 'Question 6', body: 'Hello' })).status, 201);
-  assert.equal((await tom.post('/api/tickets', { subject: 'No server', body: 'Hello', vmid: null })).status, 201, 'the count is for each person');
+  assert.equal((await tom.post('/api/tickets', { subject: 'No server', body: 'Hello', category: 'bgp' })).status, 400, 'a category of ours only');
+  assert.equal((await tom.post('/api/tickets', { subject: 'No server', body: 'Hello', vmid: null, category: 'account' })).status, 201, 'the count is for each person');
+  // What it is about: the person and we read it, and our email says it before the subject.
+  assert.equal((await tom.get('/api/tickets')).json.tickets[0].category, 'account');
+  assert.equal((await admin.get('/api/admin/tickets/7')).json.ticket.category, 'account');
+  assert.deepEqual((await admin.get('/api/admin/tickets')).json.filter((t) => t.category !== 'other').map((t) => t.id), [7]);
+  await mailTo('support@example.com', /#7\] Account: No server$/);
 
   db.exec(`PRAGMA foreign_keys = ON; DELETE FROM users WHERE id = ${lena.userId}`);
   assert.deepEqual(db.prepare('SELECT COUNT(*) AS n FROM tickets').get().n, 1);
