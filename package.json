@@ -1,6 +1,6 @@
 {
   "name": "pve-panel",
-  "version": "2.6.0",
+  "version": "2.6.1",
   "description": "The panel of TekitUp: members manage their servers, CI runners, websites and ports on Proxmox VE",
   "private": true,
   "license": "MIT",

@@ -75,3 +75,15 @@ test('every other route asks for a session, on both servers', async () => {
     }
   }
 });
+
+// In production every file is dated 1970 (Nix store): with an ETag or a date, a browser kept the page of the old version.
+test('a browser never keeps the page, and keeps for good the files named after their content', async () => {
+  for (const url of [stack.customerUrl, stack.adminUrl]) {
+    const page = await fetch(`${url}/`, { headers: { 'if-none-match': 'W/"cd1-3e8"', 'if-modified-since': new Date().toUTCString() } });
+    assert.deepEqual([page.status, page.headers.get('cache-control'), page.headers.get('etag'), page.headers.get('last-modified')], [200, 'no-cache', null, null]);
+    const [script] = (await page.text()).match(/\/assets\/[\w.-]+\.js/);
+    const file = await fetch(url + script);
+    assert.deepEqual([file.status, file.headers.get('cache-control'), file.headers.get('etag')], [200, 'public, max-age=31536000, immutable', null]);
+  }
+  assert.equal((await fetch(`${stack.customerUrl}/runner-setup.sh`)).headers.get('cache-control'), 'no-cache', 'the script of a runner too');
+});

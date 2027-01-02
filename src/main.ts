@@ -152,13 +152,25 @@ async function buildServer(name: string, module: Type, setup: (app: FastifyInsta
 }
 
 // ---- Customer panel ---------------------------------------------------------
+// In production the files are in the Nix store, where every file is dated 1970. An ETag is made of the size and
+// the date: the page of a new version had the ETag of the old one, browsers kept the old page, and it asked for
+// scripts that were gone: a white page until a forced reload (2027-01-02). So: no ETag and no date, the page is
+// never kept, and what Vite names after its content (assets/) is kept for good.
+const FRESH = {
+  etag: false,
+  lastModified: false,
+  cacheControl: false,
+  setHeaders: (reply: { header(name: string, value: string): unknown }, file: string) => {
+    reply.header('Cache-Control', file.includes('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache');
+  },
+};
 // Contains no admin routes at all.
 const customer = await buildServer('customer', CustomerModule, async (app) => {
   await app.register(websocket, { options: { maxPayload: 16 * 1024 * 1024 } });
   await app.register(sessions, { scope: 'customer' });
   await app.register(consoleRoutes);
 
-  await app.register(fastifyStatic, { root: web('customer') });
+  await app.register(fastifyStatic, { root: web('customer'), ...FRESH });
   if (fs.existsSync(brandingDir)) await brandingFiles(app);
 });
 
@@ -166,7 +178,7 @@ const customer = await buildServer('customer', CustomerModule, async (app) => {
 const admin = await buildServer('admin', AdminModule, async (app) => {
   await app.register(sessions, { scope: 'admin' });
 
-  await app.register(fastifyStatic, { root: web('admin') });
+  await app.register(fastifyStatic, { root: web('admin'), ...FRESH });
   if (fs.existsSync(brandingDir)) await brandingFiles(app);
 });
 
