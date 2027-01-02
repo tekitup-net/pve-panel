@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import type { ServerEvent } from '../../../src/vms/detail.types.ts';
 import { get } from '../../shared/api.ts';
-import { t, when } from '../../shared/lang.ts';
+import { t } from '../../shared/lang.ts';
 import { fail } from '../../shared/ui.ts';
 import { Events } from '../Events.tsx';
 
@@ -31,7 +31,7 @@ export function Activity({ vmid }: { vmid: number }) {
       <Events
         id="server-activity"
         lines={events.data.filter((e) => WORDS[e.action]).map((e) => ({
-          what: WORDS[e.action], note: e.note, when: when(e.at),
+          what: WORDS[e.action], note: e.note, at: e.at,
           by: e.who === 'you' ? t('You') : e.who === 'us' ? t('An administrator') : e.email ?? '',
         }))}
       />

@@ -58,8 +58,8 @@ try {
   ok('head: name, state, system and size', await text(h, '.server-title h1') === 'web01' && /^Stopped ?Ubuntu, 2 cores, 4\.0 GB memory$/.test(await text(h, '.state-line')), await text(h, '.state-line'));
   ok('tabs of the owner', (await texts(h, '[data-tab]')).join() === 'Overview,Snapshots,Console,Sharing,Activity,Settings', (await texts(h, '[data-tab]')).join());
   ok('stopped: only Start can be clicked', JSON.stringify(await power(h)) === '{"start":true,"shutdown":false,"reboot":false,"stop":false}', JSON.stringify(await power(h)));
-  ok('facts of the server', /Server ID 101 Operating system Ubuntu CPU cores 2 Memory 4\.0 GB Disk 20 GB/.test(await text(h, '.specs')), await text(h, '.specs'));
-  ok('no address yet, and how to get a public IPv4', /IPv4 Install the QEMU guest agent to show addresses ?For a public IPv4 address, ask us in Support\. IPv6 Install the QEMU guest agent/.test(await text(h, '.specs.cols-2')), await text(h, '.specs.cols-2'));
+  ok('facts of the server', /Server ID 101 System Ubuntu CPU cores 2 Memory 4\.0 GB Disk 20 GB/.test(await text(h, '.specs')), await text(h, '.specs'));
+  ok('no address yet, and how to get a public IPv4', /IPv4 Start the server to see its addresses ?For a public IPv4 address, ask us in Support\. IPv6 Start the server to see its addresses/.test(await text(h, '.specs.cols-2')), await text(h, '.specs.cols-2'));
   const heads = await texts(h, '.chart h3');
   ok('four graphs with the last value', heads.length === 4 && heads[0] === 'CPU 40%' && heads[1] === 'Memory 954 MB of 4.0 GB' && /^Network ?Incoming 100 B\/s ?Outgoing 50 B\/s$/.test(heads[2]) && /^Disk ?Read – ?Written –$/.test(heads[3]), heads.join(' | '));
   ok('graph: a round scale, and words for a screen reader', (await texts(h, '.chart:first-child .plot-y span')).join() === '50%,25%,0' && await h.getAttribute('.plot-area', 'aria-label') === 'CPU. Now: Used 40%');
@@ -221,7 +221,7 @@ try {
   // What was done to it, in words, the newest first: the two renames of just now, and who did them.
   await tab(h, 'activity', '#server-activity li');
   const done = await texts(h, '#server-activity li');
-  ok('activity: what was done, by whom, newest first', /^Renamed .+ – You$/.test(done[0]) && /^Renamed box .+ – You$/.test(done[1]) && done.some((l) => /– An administrator$/.test(l)), done.slice(0, 3).join(' | '));
+  ok('activity: what was done, by whom, newest first', / Renamed You$/.test(done[0]) && / Renamed box You$/.test(done[1]) && done.some((l) => / An administrator$/.test(l)) && await h.locator('#server-activity h3').count() === 1, done.slice(0, 3).join(' | '));
   ok('activity: no name of an administrator, no raw action', !done.join().includes('admin@') && !/[a-z]_[a-z]/.test(done.join()), done.join(' | '));
   await shot(h, 'activity'); await tab(h, 'settings', '.danger-zone');
 
@@ -298,7 +298,9 @@ try {
   await h.setViewportSize({ width: 390, height: 850 });
   ok('phone: nothing overflows on Sharing', await h.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await tab(h, 'overview', '#charts .chart');
-  ok('phone: nothing overflows on the overview', await h.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); await shot(h, 'server-phone');
+  ok('phone: nothing overflows on the overview', await h.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  ok('phone: the six tabs fit, as icons with their name to read aloud, and the buttons are two by two', await h.evaluate(() => { const tabs = document.querySelector('.tabs'); const b = [...document.querySelectorAll('.power button')].map((e) => Math.round(e.getBoundingClientRect().top)); return tabs.scrollWidth <= tabs.clientWidth && b[0] === b[1] && b[2] === b[3] && b[0] < b[2]; })
+    && await h.getAttribute('[data-tab=activity]', 'aria-label') === 'Activity' && !(await h.isVisible('[data-tab=activity] span')) && await h.isVisible('[data-tab=overview] span')); await shot(h, 'server-phone');
   await tab(h, 'settings', '[data-rename]');
   ok('phone: nothing overflows on the settings', await h.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   const d = await open(LENA, 'dark'); await d.click('.server-row:has-text("web01")'); await d.waitForSelector('#charts .chart'); await shot(d, 'server-dark');

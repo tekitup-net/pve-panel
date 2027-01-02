@@ -43,7 +43,8 @@ try {
   await h.click('label:has([name=forge][value=github])');
   await h.fill('#runner-form [name=url]', 'http://github.com/lena/project'); await h.fill('#runner-form [name=token]', 'A1B2C3D4E5F6G7H8I9J0K1L2M3N4O');
   await h.click('#runner-form button'); await h.waitForSelector('#runner-error:not(:empty)');
-  ok('address without https: refused, with a sentence', /must start with https/.test(await h.textContent('#runner-error'))); await shot(h, 'runners-error');
+  ok('address without https: refused, with a sentence under its field', /must start with https/.test(await h.textContent('#runner-error')) && await h.locator('label:has([name=url]) #runner-error').count() === 1 && await h.getAttribute('#runner-form [name=url]', 'aria-invalid') === 'true'); await shot(h, 'runners-error');
+  await h.type('#runner-form [name=url]', 'x'); ok('the sentence leaves when the person types', await h.locator('#runner-error').count() === 0 || await h.textContent('#runner-error') === '');
   await h.fill('#runner-form [name=url]', 'https://github.com/lena/project');
   await h.click('#runner-form button'); await h.waitForSelector('#runner-list .pill:has-text("Waiting for a machine")');
   ok('request: waiting, count in the menu', await h.textContent('#nav-runners .count') === '1');

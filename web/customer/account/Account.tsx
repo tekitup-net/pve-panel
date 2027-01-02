@@ -4,7 +4,7 @@ import type { AccountEvent } from '../../../src/auth/auth.types.ts';
 import { Passkeys } from '../../shared/account/Passkeys.tsx';
 import { TwoFactor } from '../../shared/account/TwoFactor.tsx';
 import { get } from '../../shared/api.ts';
-import { rich, t, when } from '../../shared/lang.ts';
+import { rich, t } from '../../shared/lang.ts';
 import { Events } from '../Events.tsx';
 
 // By the name that audit() gave the action: the sign-ins, and what changed how one signs in.
@@ -34,7 +34,7 @@ export function Account({ email, version }: AccountProps) {
       {events.data && (
         <div className="account-section">
           <div className="section-head"><h2>{t('Activity')}</h2></div>
-          <Events id="account-activity" lines={events.data.filter((e) => WORDS[e.action]).map((e) => ({ what: WORDS[e.action], when: when(e.at), by: e.ip ?? '' }))} />
+          <Events id="account-activity" lines={events.data.filter((e) => WORDS[e.action]).map((e) => ({ what: WORDS[e.action], at: e.at, by: e.ip ?? '' }))} />
         </div>
       )}
       {version && (

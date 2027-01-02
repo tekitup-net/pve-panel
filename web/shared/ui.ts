@@ -29,7 +29,8 @@ export async function api(path: string, { method = 'GET', body }: { method?: str
     throw new SignedOut();
   }
   const data = res.status === 204 ? null : await res.json().catch(() => null);
-  if (!res.ok) throw new Error(data?.error ? fromServer(data.error) : t('Request failed ({status})', { status: res.status }));
+  // more: what the server says beside its sentence, as the field of a form that is wrong.
+  if (!res.ok) throw Object.assign(new Error(data?.error ? fromServer(data.error) : t('Request failed ({status})', { status: res.status })), { more: data ?? {} });
   return data;
 }
 

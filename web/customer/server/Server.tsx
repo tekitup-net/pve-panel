@@ -160,7 +160,7 @@ function Page({ vm: listed, me, sshKeys, reload, home, reopen, back }: ServerPro
 
       <div className="tabs" role="tablist">
         {tabs.map(([id, label, icon]) => (
-          <button key={id} className="tab" role="tab" data-tab={id} aria-selected={tab === id} onClick={() => setTab(id)}><Icon name={icon} size={16} /><span>{label}</span></button>
+          <button key={id} className="tab" role="tab" data-tab={id} aria-selected={tab === id} aria-label={label} title={label} data-count={(id === 'sharing' && vm.linkRequests) || undefined} onClick={() => setTab(id)}><Icon name={icon} size={16} /><span>{label}</span></button>
         ))}
       </div>
       <section id="tab-body">

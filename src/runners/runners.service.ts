@@ -8,6 +8,7 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { db, audit, one } from '../db.js';
 import { plain } from '../common/address.js';
+import { Refusal } from '../common/errors.js';
 import type { SignedIn } from '../common/types.js';
 import type { Forge, NewRunner, Runner, RunnerList } from './runners.types.js';
 
@@ -68,14 +69,14 @@ export class RunnersService {
   ask(req: SignedIn, sent: NewRunner): { id: number } {
     const { forge, token } = sent;
     const url = sent.url.replace(/\/+$/, '');
-    // Said in words: the person reads it under the form.
-    if (!ADDRESS.test(url)) throw new BadRequestException('The address must start with https:// and be the plain address of the project or of the forge, without ? or spaces.');
-    if (!TOKEN.test(token)) throw new BadRequestException('This does not look like a registration token: copy only the token, without spaces or quotes.');
+    // Said in words, with the field that is wrong: the person reads it under this field.
+    if (!ADDRESS.test(url)) throw new Refusal(400, 'The address must start with https:// and be the plain address of the project or of the forge, without ? or spaces.', { field: 'url' });
+    if (!TOKEN.test(token)) throw new Refusal(400, 'This does not look like a registration token: copy only the token, without spaces or quotes.', { field: 'token' });
     // A forge that has no use for them never gets them: the form does not show the field.
     const uuid = (forge === 'forgejo' && sent.uuid?.trim()) || null;
     const labels = ((forge === 'forgejo' || forge === 'gitea') && sent.labels?.replace(/\s+/g, '')) || null;
-    if (uuid && !UUID.test(uuid)) throw new BadRequestException('This does not look like a UUID: copy it as the forge shows it.');
-    if (labels && !LABELS.test(labels)) throw new BadRequestException('Labels look like ubuntu-latest:docker://node:lts, with commas between them.');
+    if (uuid && !UUID.test(uuid)) throw new Refusal(400, 'This does not look like a UUID: copy it as the forge shows it.', { field: 'uuid' });
+    if (labels && !LABELS.test(labels)) throw new Refusal(400, 'Labels look like ubuntu-latest:docker://node:lts, with commas between them.', { field: 'labels' });
     if (!isMember.get(req.account.email)) {
       throw new ForbiddenException('Your account is not on our list of members. Ask us in Support to be added.');
     }

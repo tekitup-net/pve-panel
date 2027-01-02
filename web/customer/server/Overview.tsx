@@ -18,7 +18,9 @@ const SpecIcon = ({ name }: { name: string }) => <span className="spec-ico"><Ico
 /** `fresh` changes when the server was read again. */
 export function Overview({ vm, fresh, power }: { vm: ServerDetail; fresh: number; power(action: string): void }) {
   const [timeframe, setTimeframe] = useState(asked);
-  const none = vm.type === 'qemu' && !vm.ips?.length ? t('Install the QEMU guest agent to show addresses') : t('None');
+  // A server that is off has no agent to ask: the reason is not the agent.
+  const none = vm.type !== 'qemu' || vm.ips?.length ? t('None')
+    : vm.status === 'running' ? t('Install the QEMU guest agent to show addresses') : t('Start the server to see its addresses');
   const addresses = (family: 4 | 6) => {
     const ips = vm.ips?.filter((ip) => ip.includes(':') === (family === 6)) ?? [];
     if (!ips.length) return <span className="muted">{none}</span>;
@@ -37,7 +39,7 @@ export function Overview({ vm, fresh, power }: { vm: ServerDetail; fresh: number
       <dl className="specs">
         <div><dt><SpecIcon name="hash" />{t('Server ID')}</dt><dd className="mono">{vm.vmid}</dd></div>
         <div>
-          <dt><SpecIcon name={vm.os === 'windows' ? 'windows' : 'linux'} />{t('Operating system')}</dt>
+          <dt><SpecIcon name={vm.os === 'windows' ? 'windows' : 'linux'} />{t('System')}</dt>
           <dd>{OS_NAMES[vm.distro ?? vm.os ?? ''] ?? vm.os ?? '–'}{vm.type === 'lxc' && <> <span className="muted">{t('(container)')}</span></>}</dd>
         </div>
         <div><dt><SpecIcon name="cpu" />{t('CPU cores')}</dt><dd>{vm.cores ?? '–'}</dd></div>

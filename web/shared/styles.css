@@ -484,6 +484,12 @@ img.brand-logo { width: auto; max-width: 180px; object-fit: contain; }
 .snap-list li { display: flex; gap: 12px; align-items: center; padding: 14px 18px; flex-wrap: wrap; }
 .snap-list li + li { border-top: 1px solid var(--line); }
 .snap-list .grow { flex: 1; min-width: 180px; }
+/* A list of things that happened (Events.tsx): a title for each day, a short line for each thing. */
+.events h3 { margin: 18px 0 8px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.events h3::first-letter { text-transform: uppercase; }
+.events .snap-list { margin: 0; }
+.events .snap-list li { padding: 9px 18px; gap: 4px 14px; font-size: 14px; }
+.events time { min-width: 4.6em; font-variant-numeric: tabular-nums; }
 .snap-form { display: grid; grid-template-columns: 1fr 2fr auto; gap: 12px; align-items: end; }
 
 /* =========================================================================
@@ -555,6 +561,8 @@ img.brand-logo { width: auto; max-width: 180px; object-fit: contain; }
 .runner-form .choices { grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); }
 .forge-logo { display: inline-flex; gap: 8px; align-items: center; }
 .runner-form .hint { display: block; margin-top: 6px; }
+/* Under its field, inside the label: not in the weight of the label. */
+.runner-form label .form-error { display: block; margin-top: 6px; min-height: 0; font-weight: 400; }
 /* TekitUp: a customer has one more button, Approve: they go on a second line and none is cut. */
 .row-warn td { background: color-mix(in srgb, var(--warn) 8%, transparent); }
 .tag {
@@ -1096,6 +1104,13 @@ textarea.msg-field { font-family: inherit; font-size: 15px; font-weight: 400; }
 .ticket-form .row .hint { margin-left: auto; }
 .ticket-form .form-error:empty { display: none; }
 @media (max-width: 600px) {
+  /* Six tabs do not fit: the icons, and the name of the open one. A request to answer keeps its number. */
+  .tab:not([aria-selected="true"]) span { display: none; }
+  .tab { padding: 10px 13px; }
+  .tab[data-count]:not([aria-selected="true"])::after { content: attr(data-count); font-size: 11px; line-height: 16px; padding: 0 5px; border-radius: 999px; background: var(--danger); color: var(--signal-ink); }
+  /* Four buttons: two lines of two, not three and one. */
+  .power { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
+  .power .btn { justify-content: center; }
   .ticket-row { grid-template-columns: minmax(0, 1fr) auto; }
   .ticket-row .os-tile { display: none; }
   .ticket-form .pair { grid-template-columns: 1fr; }

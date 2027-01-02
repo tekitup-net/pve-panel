@@ -62,5 +62,8 @@ export function fromServer(message: string): string {
 }
 
 /** A time as SQLite writes it (UTC, 2027-01-02 11:30:00), in the words and the hour of the person. */
-export const when = (utc: string) => new Date(`${utc.replace(' ', 'T')}Z`)
-  .toLocaleString(lang, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const local = (utc: string) => new Date(`${utc.replace(' ', 'T')}Z`);
+export const when = (utc: string) => local(utc).toLocaleString(lang, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+/** Its day alone, then its hour alone: for a list with one title for each day. */
+export const dayOf = (utc: string) => local(utc).toLocaleDateString(lang, { weekday: 'long', day: 'numeric', month: 'long' });
+export const hourOf = (utc: string) => local(utc).toLocaleTimeString(lang, { hour: '2-digit', minute: '2-digit' });

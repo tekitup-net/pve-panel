@@ -6,7 +6,7 @@ import type { Forge, NewRunner, RunnerList } from '../../../src/runners/runners.
 import { get, post } from '../../shared/api.ts';
 import { osIcon } from '../../shared/icons.ts';
 import { api, confirmAction, esc, fail, toast } from '../../shared/ui.ts';
-import { rich, t } from '../../shared/lang.ts';
+import { rich, t, when } from '../../shared/lang.ts';
 import { toSupport } from '../support/link.tsx';
 
 export interface RunnersProps {
@@ -82,7 +82,7 @@ export function Runners({ seen }: RunnersProps) {
                       <span className={`pill ${STATES[r.state]?.[0] ?? ''}`}>{STATES[r.state]?.[1] ?? r.state}</span>
                       {r.error && <div className="small muted">{r.error}</div>}
                     </td>
-                    <td className="muted">{new Date(`${r.createdAt.replace(' ', 'T')}Z`).toLocaleDateString()}</td>
+                    <td className="muted">{when(r.createdAt)}</td>
                     <td className="actions">
                       {r.state !== 'deleting' && <button className="btn danger" data-delete-runner={r.id} onClick={() => remove(r.id)}>{t('Delete')}</button>}
                     </td>
@@ -107,14 +107,16 @@ export function Runners({ seen }: RunnersProps) {
 // The list refreshes around this form without touching it: someone may be typing a token.
 function RunnerForm({ refresh }: { refresh(): Promise<unknown> }) {
   const [forge, setForge] = useState<Forge>('github');
-  const [error, setError] = useState('');
+  // field: the one that the server refused. The sentence goes under it, and leaves as soon as the person types.
+  const [error, setError] = useState<{ text: string; field?: string }>({ text: '' });
+  const under = (field: string) => error.field === field && <span id="runner-error" className="form-error" role="alert">{error.text}</span>;
   const [busy, setBusy] = useState(false);
   const { url, example, token, help } = FORGES[forge];
 
   const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const form = e.currentTarget;
-    setError('');
+    setError({ text: '' });
     if (!form.reportValidity()) return;
     const typed = new FormData(form);
     setBusy(true);
@@ -126,7 +128,7 @@ function RunnerForm({ refresh }: { refresh(): Promise<unknown> }) {
       setForge('github');
       await refresh();
     } catch (err) {
-      setError((err as Error).message);
+      setError({ text: (err as Error).message, field: (err as { more?: { field?: string } }).more?.field });
     } finally {
       setBusy(false);
     }
@@ -134,7 +136,7 @@ function RunnerForm({ refresh }: { refresh(): Promise<unknown> }) {
 
   return (
     <>
-      <form id="runner-form" className="runner-form" noValidate autoComplete="off" onSubmit={submit}>
+      <form id="runner-form" className="runner-form" noValidate autoComplete="off" onSubmit={submit} onInput={() => error.text && setError({ text: '' })}>
         <div className="choices" role="radiogroup" aria-label={t('Forge')}>
           {(Object.keys(FORGES) as Forge[]).map((id, i) => (
             <label key={id} className="choice">
@@ -146,30 +148,34 @@ function RunnerForm({ refresh }: { refresh(): Promise<unknown> }) {
         </div>
         <label>
           <span id="runner-url-label">{url}</span>
-          <input name="url" type="url" required maxLength={300} spellCheck={false} placeholder={example} />
+          <input name="url" type="url" required maxLength={300} spellCheck={false} placeholder={example} aria-invalid={error.field === 'url' || undefined} />
+          {under('url')}
         </label>
         <label>
           {t('Token')}
-          <input name="token" required maxLength={300} spellCheck={false} autoComplete="off" placeholder={token} />
+          <input name="token" required maxLength={300} spellCheck={false} autoComplete="off" placeholder={token} aria-invalid={error.field === 'token' || undefined} />
+          {under('token')}
           <span className="hint" id="runner-help">{help}</span>
         </label>
         {forge === 'forgejo' && (
           <label>
             UUID
-            <input name="uuid" maxLength={36} spellCheck={false} autoComplete="off" placeholder="33834eef-e758-48c4-a676-1745426747aa" />
+            <input name="uuid" maxLength={36} spellCheck={false} autoComplete="off" placeholder="33834eef-e758-48c4-a676-1745426747aa" aria-invalid={error.field === 'uuid' || undefined} />
+            {under('uuid')}
             <span className="hint">{t('Leave empty if your forge gives only a token.')}</span>
           </label>
         )}
         {(forge === 'forgejo' || forge === 'gitea') && (
           <label>
             {t('Labels')}
-            <input name="labels" maxLength={300} spellCheck={false} placeholder="ubuntu-latest:docker://node:lts" />
+            <input name="labels" maxLength={300} spellCheck={false} placeholder="ubuntu-latest:docker://node:lts" aria-invalid={error.field === 'labels' || undefined} />
+            {under('labels')}
           </label>
         )}
         <div className="row"><button className="btn primary" disabled={busy}>{t('Start the runner')}</button></div>
         <p className="hint">{t('For private projects only.')}</p>
       </form>
-      <p id="runner-error" className="form-error" role="alert">{error}</p>
+      {!error.field && <p id="runner-error" className="form-error" role="alert">{error.text}</p>}
     </>
   );
 }
