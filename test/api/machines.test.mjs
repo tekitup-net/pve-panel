@@ -48,6 +48,25 @@ test('the orders of the provisioning work on the tables of the panel', { skip: !
   assert.deepEqual({ ...server() }, { user_id: lena.userId, reinstall: null, resize: 'full', remove: 0, setup: 1 });
   answer('resized 1001');
   assert.equal(server().resize, null);
+  // The rescue system: asked, there, left. An answer that comes after the owner changed their mind changes nothing.
+  const rescue = () => db.prepare('SELECT rescue FROM vms WHERE vmid = 1001').get().rescue;
+  db.exec("UPDATE vms SET rescue = 'asked' WHERE vmid = 1001");
+  assert.deepEqual(answer('changes'), ['lena@example.com 1001 rescue on']);
+  answer('rescued 1001 off');
+  assert.equal(rescue(), 'asked');
+  answer('rescued 1001 on');
+  assert.deepEqual([rescue(), answer('changes')], ['on', []]);
+  db.exec("UPDATE vms SET rescue = 'leaving' WHERE vmid = 1001");
+  assert.deepEqual(answer('changes'), ['lena@example.com 1001 rescue off']);
+  answer('rescued 1001 on');
+  assert.equal(rescue(), 'leaving');
+  answer('rescued 1001 off');
+  assert.equal(rescue(), null);
+  assert.equal(order('rescued 1001 maybe').error, 'refused: the state is on or off');
+  // A new system starts on its own disk, whatever was there before.
+  db.exec("UPDATE vms SET rescue = 'on', reinstall = 'debian-13' WHERE vmid = 1001");
+  answer('reinstalled 1001');
+  assert.equal(rescue(), null);
 
   // The list of members, the links, the runners.
   db.exec("INSERT INTO students (email) VALUES ('lena@example.com')");

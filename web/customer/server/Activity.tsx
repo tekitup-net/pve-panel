@@ -12,6 +12,8 @@ const WORDS: Record<string, string> = {
   power_start: t('Server started'), power_shutdown: t('Server shut down'), power_reboot: t('Server restarted'), power_stop: t('Server stopped'),
   admin_power_start: t('Server started'), admin_power_shutdown: t('Server shut down'), admin_power_reboot: t('Server restarted'), admin_power_stop: t('Server stopped'),
   snapshot_create: t('Snapshot taken'), snapshot_rollback: t('Rolled back to snapshot'), snapshot_delete: t('Snapshot deleted'),
+  rescue_asked: t('Rescue mode started'),
+  rescue_left: t('Rescue mode ended'),
   console_open: t('Console opened'), server_renamed: t('Renamed'), admin_vm_rename: t('Renamed'),
   reinstall_asked: t('Reinstall asked'), size_asked: t('New size asked'), delete_asked: t('Deletion asked'),
   share_add: t('Shared with'), share_remove: t('No longer shared with'),

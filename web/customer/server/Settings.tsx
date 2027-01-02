@@ -3,7 +3,7 @@ import type { FormEvent } from 'react';
 import type { ServerDetail } from '../../../src/vms/detail.types.ts';
 import { post } from '../../shared/api.ts';
 import { Icon } from '../../shared/Icon.tsx';
-import { api, fail, promptText } from '../../shared/ui.ts';
+import { api, confirmAction, fail, promptText } from '../../shared/ui.ts';
 import { coresOf, gbOf } from './words.ts';
 import { rich, t } from '../../shared/lang.ts';
 
@@ -28,6 +28,13 @@ export function Settings({ vm, sshKeys, reload, resize, remove }: Props) {
     if (name === null) return;
     try {
       await api(`/api/vms/${vmid}`, { method: 'PATCH', body: { name } });
+      await reload();
+    } catch (err) { fail(err); }
+  };
+  const rescue = async (on: boolean) => {
+    if (on && !(await confirmAction(t('Restart this server on the rescue system? Running programs will be closed.'), t('Restart in rescue mode')))) return;
+    try {
+      await post(`/api/vms/${vmid}/rescue`, { on });
       await reload();
     } catch (err) { fail(err); }
   };
@@ -61,6 +68,21 @@ export function Settings({ vm, sshKeys, reload, resize, remove }: Props) {
             <p className="muted">{vm.resizing ? t('Changing the size…') : t('{cores}, {memory} memory, {disk} GB disk. Nothing is erased when you change it.', { cores: coresOf(vm.cores), memory: gbOf(vm.memoryMb ?? 0), disk: vm.diskGb ?? 0 })}</p>
           </div>
           {!vm.resizing && systems && <button className="btn" data-resize="" onClick={resize}>{t('Change size…')}</button>}
+        </div>
+      )}
+      {vm.resizable && vm.type === 'qemu' && (
+        <div className="setting" id="rescue">
+          <div>
+            <h2>{t('Rescue mode')}</h2>
+            <p className="muted">{{
+              off: t('For a server that no longer starts: it starts on a rescue system, and its disk is not touched.'),
+              asked: t('Starting the rescue system…'),
+              on: t('This server runs a rescue system. Open its console: lsblk shows your disk, setkmap changes the keyboard.'),
+              leaving: t('Starting on its own disk again…'),
+            }[vm.rescue ?? 'off']}</p>
+          </div>
+          {!vm.rescue && <button className="btn" data-rescue="on" onClick={() => rescue(true)}>{t('Start in rescue mode…')}</button>}
+          {(vm.rescue === 'asked' || vm.rescue === 'on') && <button className="btn" data-rescue="off" onClick={() => rescue(false)}>{t('Back to normal start')}</button>}
         </div>
       )}
       {systems && (

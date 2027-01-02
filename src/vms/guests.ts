@@ -13,6 +13,7 @@ export interface ServerRow extends Vm {
   reinstall: string | null;
   setup: number | null;
   resize: string | null;
+  rescue: 'asked' | 'on' | 'leaving' | null;
   owner_email?: string | null;
 }
 
@@ -76,6 +77,11 @@ export const isCustom = ({ tags }: { tags?: string }) => /(?:^|[;, ])cust(?=[;, 
 /** TekitUp: a VM kept after an abuse report has the tag "seizure", or an admin just suspended it here. Its owner sees it, and can do nothing with it. */
 export const isSuspended = (guest: { tags?: string } | null | undefined, row?: { suspended: number } | null) => !!row?.suspended
   || /(?:^|[;, ])seizure(?=[;, ]|$)/.test(guest?.tags ?? '');
+
+/** TekitUp: a snapshot keeps how the server starts: on the rescue system, it would keep the rescue CD for good. */
+export function notInRescue(row: ServerRow) {
+  if (row.rescue) throw refusal(409, 'Leave the rescue mode first');
+}
 
 /** TekitUp: who a suspended server is shared with, and what it is connected to, stay as they are. */
 export async function unlessSuspended(row: ServerRow) {

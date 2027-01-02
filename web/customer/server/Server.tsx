@@ -47,7 +47,7 @@ const POWER_CONFIRM: Record<string, [string, string]> = {
   stop: [t('Force stop cuts power immediately, like pulling the plug. Unsaved data may be lost.'), t('Force stop')],
 };
 /** What the page shows of a line of the list: when it changes, the server is read again. */
-const lookOf = (v: ServerSummary) => `${v.state}/${v.status}/${v.progress}/${v.linkRequests}/${v.resizing}`;
+const lookOf = (v: ServerSummary) => `${v.state}/${v.status}/${v.progress}/${v.linkRequests}/${v.resizing}/${v.rescue}`;
 
 const serverQuery = (vmid: number) => ({ queryKey: ['vm', vmid], queryFn: () => get<ServerDetail>(`/api/vms/${vmid}`) });
 /** Reads a server, for the panel before it shows this page and for the page when the server changed. */
@@ -148,7 +148,7 @@ function Page({ vm: listed, me, sshKeys, reload, home, reopen, back }: ServerPro
         <OsTile family={vm.osFamily} os={vm.distro ?? vm.osFamily} />
         <div className="server-title">
           <h1>{vm.name}</h1>
-          <p className="state-line"><span className={`pill pill-${st}`}>{statusText}</span><span className="muted">{facts}</span></p>
+          <p className="state-line"><span className={`pill pill-${st}`}>{statusText}</span>{vm.rescue && <span className="pill pill-busy" id="rescue-pill">{t('Rescue mode')}</span>}<span className="muted">{facts}</span></p>
         </div>
         <div className="power" role="group" aria-label={t('Power')}>
           <button className="btn primary" data-power="start" disabled={running || working} onClick={() => power('start')}><Icon name="play" /><span>{t('Start')}</span></button>

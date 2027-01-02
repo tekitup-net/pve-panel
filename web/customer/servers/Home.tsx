@@ -42,7 +42,7 @@ export function Home({ servers, account, busy, choosing, fresh, open, choose, se
 
   // Reading the quota reads the configuration of each server: only when the list or the offer changed, not every 10 s.
   const look = [
-    ...servers.map((v) => [v.vmid, v.state, v.status, v.progress, v.linkRequests, v.resizing].join('/')),
+    ...servers.map((v) => [v.vmid, v.state, v.status, v.progress, v.linkRequests, v.resizing, v.rescue].join('/')),
     !!account.systems, account.system, account.room, account.full, account.refused,
   ].join();
   const quota = useQuery({

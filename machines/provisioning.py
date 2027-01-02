@@ -27,9 +27,10 @@ WAITING = f"(NOT is_admin OR {MEMBER}) AND NOT deleting AND (SELECT COUNT(*) FRO
 NOW = "CAST(strftime('%s', 'now') AS INTEGER)"
 USERS = f"SELECT email, os FROM users WHERE {WAITING} ORDER BY id"
 REINSTALLS = "SELECT email, reinstall, vmid FROM vms JOIN users ON users.id = user_id WHERE reinstall IS NOT NULL"
-# What the owners ask for the VMs that exist: "email vmid delete", or "email vmid cores MB GB".
+# What the owners ask for the VMs that exist: "email vmid delete", "email vmid cores MB GB", or "email vmid rescue on"
+# (and "off"): start it on the rescue system, or on its own disk again.
 # "email vmid delete account": an admin deletes the whole account, also of somebody who is not in the list of members.
-CHANGES = "SELECT email, vmid, CASE WHEN remove AND deleting THEN 'delete account' WHEN remove THEN 'delete' ELSE resize END FROM vms JOIN users ON users.id = user_id WHERE remove OR resize != 'full' ORDER BY vmid"
+CHANGES = "SELECT email, vmid, CASE WHEN remove AND deleting THEN 'delete account' WHEN remove THEN 'delete' ELSE resize END FROM vms JOIN users ON users.id = user_id WHERE remove OR resize != 'full' UNION ALL SELECT email, vmid, CASE rescue WHEN 'asked' THEN 'rescue on' ELSE 'rescue off' END FROM vms JOIN users ON users.id = user_id WHERE rescue IN ('asked', 'leaving') AND NOT remove AND reinstall IS NULL ORDER BY 2, 3"
 # The pairs that both owners want, and 1 once the firewall lets them through.
 LINKS = "SELECT asker, other, open FROM vm_links WHERE accepted ORDER BY asker, other"
 # The VMs that an admin suspended: provision-fr-mlh1 stops them and gives them the tag "seizure".
@@ -157,7 +158,8 @@ def assign(vmid: int, email: str):
 
 @order("reinstalled")
 def reinstalled(vmid: int):
-    database.execute(f"UPDATE vms SET reinstall = NULL, ostype = NULL, setup = {NOW} WHERE vmid = ?", (vmid,))
+    # A new VM starts on its own disk.
+    database.execute(f"UPDATE vms SET reinstall = NULL, rescue = NULL, ostype = NULL, setup = {NOW} WHERE vmid = ?", (vmid,))
     # Its firewall is new too.
     database.execute("UPDATE vm_links SET open = 0 WHERE ? IN (asker, other)", (vmid,))
 
@@ -165,6 +167,17 @@ def reinstalled(vmid: int):
 @order("resized")
 def resized(vmid: int):
     database.execute("UPDATE vms SET resize = NULL WHERE vmid = ?", (vmid,))
+
+
+@order("rescued")
+def rescued(vmid: int, state: str):
+    # Only what is still asked: the owner may have changed their mind while the VM restarted.
+    if state == "on":
+        database.execute("UPDATE vms SET rescue = 'on' WHERE vmid = ? AND rescue = 'asked'", (vmid,))
+    elif state == "off":
+        database.execute("UPDATE vms SET rescue = NULL WHERE vmid = ? AND rescue = 'leaving'", (vmid,))
+    else:
+        sys.exit("refused: the state is on or off")
 
 
 @order("deleted")

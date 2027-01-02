@@ -5,7 +5,7 @@ import { config } from '../config.js';
 import { pve } from '../pve.js';
 import type { Account, SignedIn } from '../common/types.js';
 import type { Snapshot, TaskStarted } from './detail.types.js';
-import { ownedGuest, type Config, type Status } from './guests.js';
+import { notInRescue, ownedGuest, type Config, type Status } from './guests.js';
 import { checkQuota, countedSize, sizeOf } from './quota.js';
 import { startRestoring } from './requests.service.js';
 import { ServersService } from './servers.service.js';
@@ -34,7 +34,8 @@ export class SnapshotsService {
   }
 
   async create(req: SignedIn, vmid: string, ask: { name: string; description?: string; includeRam?: boolean }): Promise<TaskStarted> {
-    const { guest, path } = await ownedGuest(req.account, vmid);
+    const { row, guest, path } = await ownedGuest(req.account, vmid);
+    notInRescue(row);
     const { name, description = '', includeRam = false } = ask;
     if (!SNAPSHOT_NAME.test(name)) {
       throw new BadRequestException('Snapshot names start with a letter and use only letters, numbers, - and _ (2–40 characters)');
@@ -58,7 +59,8 @@ export class SnapshotsService {
   }
 
   async rollback(req: SignedIn, vmid: string, name: string): Promise<TaskStarted> {
-    const { guest, path } = await ownedGuest(req.account, vmid);
+    const { row, guest, path } = await ownedGuest(req.account, vmid);
+    notInRescue(row);
     if (!SNAPSHOT_NAME.test(name)) throw new BadRequestException('Invalid snapshot name');
     if (guest.type !== 'qemu') return this.servers.recordTask(req, guest, await pve.post(`${path}/snapshot/${name}/rollback`), 'snapshot_rollback');
     const over = startRestoring(req.account);

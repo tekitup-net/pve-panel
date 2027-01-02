@@ -200,6 +200,8 @@ addColumn('users', 'deleting', 'INTEGER NOT NULL DEFAULT 0');
 //   vms.setup       when a new system started (Unix time), until cloud-init is done with it.
 //   vms.resize      "cores MB GB" asked for this server, until it is done. 'full': there was no room for this size.
 //   vms.remove      1: the owner asked to delete it. The row goes away when it is done.
+//   vms.rescue      'asked': the owner wants it started on the rescue system. 'on': it runs on it.
+//                   'leaving': the owner wants it on its own disk again. NULL once it is.
 //   vms.suspended   1: an admin suspended it, for an abuse report. Its owner can do nothing with it, at once.
 //                   provision-fr-mlh1 stops it and gives it the tag "seizure". Stays 1 until the admin lifts it here,
 //                   and the tag stays until they remove it in Proxmox: the panel alone cannot give a server back.
@@ -353,6 +355,7 @@ db.exec(`
 // and owner change (admin interface, CLI, self-service creation).
 addColumn('vms', 'assigned_at', 'TEXT');
 addColumn('vms', 'setup', 'INTEGER'); // TekitUp: see "how a request travels"
+addColumn('vms', 'rescue', 'TEXT'); // TekitUp: the same
 addColumn('vms', 'disk_told', 'INTEGER NOT NULL DEFAULT 0'); // TekitUp: the owner was told that the disk is nearly full
 // TekitUp: who else may use a server. By address, so that someone who never signed in can be invited.
 db.exec(`

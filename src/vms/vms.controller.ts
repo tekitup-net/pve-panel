@@ -95,6 +95,14 @@ export class VmsController {
     return this.requests.resize(req, vmid, ask);
   }
 
+  @Post('vms/:vmid/rescue')
+  @HttpCode(202)
+  @RouteConfig({ rateLimit: { max: 10, timeWindow: '10 minutes' } })
+  @RouteSchema({ body: { type: 'object', additionalProperties: false, required: ['on'], properties: { on: { type: 'boolean' } } } })
+  rescue(@Req() req: SignedIn, @Param('vmid') vmid: string, @Body() ask: { on: boolean }) {
+    return this.requests.rescue(req, vmid, ask.on);
+  }
+
   @Delete('vms/:vmid')
   @HttpCode(202)
   @RouteConfig({ rateLimit: { max: 10, timeWindow: '10 minutes' } })

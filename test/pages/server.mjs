@@ -209,9 +209,24 @@ try {
   // ---- Settings
   await tab(h, 'settings', '[data-rename]');
   const settings = await text(h, '#tab-body');
-  ok('settings: name, size, reinstall, delete', /^Name web01 Rename… Size 2 cores, 4 GB memory, 32 GB disk\. Nothing is erased when you change it\. Change size… Reinstall .* Delete server Permanently deletes the server, its disks and snapshots\. This cannot be undone\. Delete server$/.test(settings) && await h.isEnabled('[data-delete-server]'), settings);
+  ok('settings: name, size, rescue, reinstall, delete', /^Name web01 Rename… Size 2 cores, 4 GB memory, 32 GB disk\. Nothing is erased when you change it\. Change size… Rescue mode For a server that no longer starts: it starts on a rescue system, and its disk is not touched\. Start in rescue mode… Reinstall .* Delete server Permanently deletes the server, its disks and snapshots\. This cannot be undone\. Delete server$/.test(settings) && await h.isEnabled('[data-delete-server]'), settings);
   ok('reinstall: the four systems, and no key yet', (await texts(h, '#reinstall-system option')).join() === 'Ubuntu 26.04 LTS,Debian 13,AlmaLinux 10,NixOS 26.11' && await h.inputValue('#reinstall-system [name=sshKeys]') === '');
   await shot(h, 'server-settings');
+
+  // ---- Rescue mode: the panel writes the request, and shows what provision-fr-mlh1 answers
+  await h.click('[data-rescue=on]');
+  ok('rescue: asked first', await asked(h) === 'Restart this server on the rescue system? Running programs will be closed. [Restart in rescue mode]');
+  await h.waitForSelector('#rescue-pill');
+  ok('rescue: said while it starts, with a way back', await text(h, '#rescue') === 'Rescue mode Starting the rescue system… Back to normal start' && row(101).rescue === 'asked', await text(h, '#rescue'));
+  db.exec("UPDATE vms SET rescue = 'on' WHERE vmid = 101");
+  await h.waitForSelector('#rescue :text("This server runs a rescue system")');
+  ok('rescue: on it, where to look', await text(h, '#rescue') === 'Rescue mode This server runs a rescue system. Open its console: lsblk shows your disk, setkmap changes the keyboard. Back to normal start' && await text(h, '#rescue-pill') === 'Rescue mode');
+  await shot(h, 'server-rescue');
+  await h.click('[data-rescue=off]'); await h.waitForSelector('#rescue :text("Starting on its own disk again…")');
+  ok('rescue: the way back is asked at once, and then nothing to click', row(101).rescue === 'leaving' && await h.locator('[data-rescue]').count() === 0);
+  db.exec('UPDATE vms SET rescue = NULL WHERE vmid = 101');
+  await h.waitForSelector('[data-rescue=on]');
+  ok('rescue: over, its tag is gone', await h.locator('#rescue-pill').count() === 0);
   await h.click('[data-rename]'); await h.waitForSelector('#prompt[open]');
   ok('rename: the name of now, to change', await h.textContent('#prompt-text') === 'Name of this server' && await h.inputValue('#prompt-input') === 'web01' && await h.textContent('#prompt-hint') === 'Only in this panel. Empty: its usual name.');
   await h.fill('#prompt-input', 'box'); await h.click('#prompt-ok'); await h.waitForSelector('.server-title h1:text-is("box")');

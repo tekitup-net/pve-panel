@@ -34,6 +34,8 @@ export interface Server {
   status: string;
   /** A new size was asked and is not there yet. */
   resizing: boolean;
+  /** The rescue system: asked, running on it, or asked to leave it. null: it starts on its own disk. */
+  rescue: 'asked' | 'on' | 'leaving' | null;
   /** The address of its owner, when it is not this person. */
   sharedBy: string | null;
   /** How many servers of other people ask to talk to it. */

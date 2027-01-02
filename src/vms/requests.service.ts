@@ -32,7 +32,10 @@ const askResize = db.prepare(`UPDATE vms SET resize = ?1 WHERE vmid = ?2 AND rei
   AND NOT EXISTS (SELECT 1 FROM vms o WHERE o.user_id = vms.user_id AND (${RESIZING.replaceAll('resize', 'o.resize')} OR o.reinstall IS NOT NULL))
   AND NOT EXISTS (SELECT 1 FROM users WHERE id = vms.user_id AND ${CREATING})`);
 const askRemove = db.prepare('UPDATE vms SET remove = 1, resize = NULL WHERE vmid = ? AND reinstall IS NULL');
-const askReinstall = db.prepare('UPDATE vms SET reinstall = ? WHERE vmid = ? AND reinstall IS NULL');
+// Not while the rescue system is coming or going: provision-fr-mlh1 would then start the new system on the rescue CD.
+const askReinstall = db.prepare("UPDATE vms SET reinstall = ? WHERE vmid = ? AND reinstall IS NULL AND (rescue IS NULL OR rescue = 'on')");
+const askRescue = db.prepare("UPDATE vms SET rescue = 'asked' WHERE vmid = ? AND rescue IS NULL");
+const leaveRescue = db.prepare("UPDATE vms SET rescue = 'leaving' WHERE vmid = ? AND rescue IN ('asked', 'on')");
 
 const changing = db.prepare(`SELECT 1 FROM users WHERE id = ?1 AND (${CREATING} OR EXISTS (SELECT 1 FROM vms WHERE user_id = ?1 AND ${RESIZING}))`);
 // The people with a snapshot that is being restored: the quota sees its size only when Proxmox has finished.
@@ -116,8 +119,9 @@ export class RequestsService {
     if (isCustom(await pve.get<Config>(`${path}/config`))) {
       throw new ConflictException('This server was made for you by hand. Ask us in Support to reinstall it.');
     }
-    saveKeys.run(publicKeys(ask.sshKeys ?? ''), req.account.id);
-    askReinstall.run(ask.system, row.vmid);
+    const keys = publicKeys(ask.sshKeys ?? '');
+    if (!askReinstall.run(ask.system, row.vmid).changes) throw unfinished();
+    saveKeys.run(keys, req.account.id);
     audit(req, row.vmid, 'reinstall_asked', { system: ask.system });
     return { started: true };
   }
@@ -137,6 +141,14 @@ export class RequestsService {
     still();
     if (!askResize.run(`${next.cores} ${next.memoryMb} ${next.diskGb}`, row.vmid).changes) throw unfinished();
     audit(req, row.vmid, 'size_asked', { before: now, after: next });
+    return { asked: true };
+  }
+
+  /** Start it on the rescue system, or on its own disk again. provision-fr-mlh1 changes how it starts, and restarts it. */
+  async rescue(req: SignedIn, vmid: string, on: boolean) {
+    const { row } = await this.ourServer(req.account, vmid);
+    if (!(on ? askRescue : leaveRescue).run(row.vmid).changes) throw unfinished();
+    audit(req, row.vmid, on ? 'rescue_asked' : 'rescue_left');
     return { asked: true };
   }
 

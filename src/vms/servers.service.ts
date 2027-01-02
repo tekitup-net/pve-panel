@@ -72,6 +72,7 @@ function summarize(row: ServerRow, guest?: ListedGuest): Server {
     type: row.type,
     state: isSuspended(guest, row) ? 'suspended' : row.remove ? 'deleting' : row.reinstall || row.setup ? 'creating' : row.state,
     resizing: !!row.resize && row.resize !== 'full',
+    rescue: row.rescue ?? null,
     sharedBy: row.owner_email ?? null,
     linkRequests: row.owner_email ? 0 : linkRequests(row.vmid),
     error: row.state === 'failed' ? row.error : null,
