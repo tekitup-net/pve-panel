@@ -8,7 +8,7 @@ import { CATEGORY_ICON } from '../../shared/categories.ts';
 import { Icon } from '../../shared/Icon.tsx';
 import { Messages } from '../../shared/Messages.tsx';
 import { fail, toast } from '../../shared/ui.ts';
-import { lang, t } from '../../shared/lang.ts';
+import { t, when } from '../../shared/lang.ts';
 
 export interface SupportProps {
   /** The request to show, or null for the list. */
@@ -28,8 +28,6 @@ const NAMES: Record<Category, string> = { server: t('Server'), network: t('Netwo
 /** In the line under a subject. 'other' says nothing: it is every request that has no category. */
 const about = (ticket: Ticket) => (ticket.category === 'other' ? '' : ` · ${NAMES[ticket.category]}`);
 
-const when = (utc: string) => new Date(`${utc.replace(' ', 'T')}Z`)
-  .toLocaleString(lang, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
 function State({ ticket }: { ticket: Ticket }) {
   if (ticket.state === 'closed') return <span className="pill pill-closed">{t('Closed')}</span>;

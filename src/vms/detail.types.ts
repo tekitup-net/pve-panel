@@ -58,6 +58,19 @@ export interface UsagePoint {
   diskwrite: number | null;
 }
 
+/** GET /api/vms/:vmid/activity: something that was done to a server, for its owner. */
+export interface ServerEvent {
+  /** UTC, as SQLite writes it: 2027-01-02 11:30:00. */
+  at: string;
+  action: string;
+  /** us: an administrator, never named. other: someone the server is shared with. */
+  who: 'you' | 'us' | 'other';
+  /** Only of `other`. */
+  email: string | null;
+  /** What it was about: a name, a port, a system. */
+  note: string | null;
+}
+
 /** GET /api/vms/:vmid/snapshots */
 export interface Snapshot {
   name: string;

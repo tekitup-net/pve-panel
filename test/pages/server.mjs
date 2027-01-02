@@ -56,7 +56,7 @@ try {
   // ---- The head and the overview
   ok('opens on the overview, with its number in the address', h.url().endsWith('#101') && await h.getAttribute('[data-tab=overview]', 'aria-selected') === 'true');
   ok('head: name, state, system and size', await text(h, '.server-title h1') === 'web01' && /^Stopped ?Ubuntu, 2 cores, 4\.0 GB memory$/.test(await text(h, '.state-line')), await text(h, '.state-line'));
-  ok('tabs of the owner', (await texts(h, '[data-tab]')).join() === 'Overview,Snapshots,Console,Sharing,Settings', (await texts(h, '[data-tab]')).join());
+  ok('tabs of the owner', (await texts(h, '[data-tab]')).join() === 'Overview,Snapshots,Console,Sharing,Activity,Settings', (await texts(h, '[data-tab]')).join());
   ok('stopped: only Start can be clicked', JSON.stringify(await power(h)) === '{"start":true,"shutdown":false,"reboot":false,"stop":false}', JSON.stringify(await power(h)));
   ok('facts of the server', /Server ID 101 Operating system Ubuntu CPU cores 2 Memory 4\.0 GB Disk 20 GB/.test(await text(h, '.specs')), await text(h, '.specs'));
   ok('no address yet, and how to get a public IPv4', /IPv4 Install the QEMU guest agent to show addresses ?For a public IPv4 address, ask us in Support\. IPv6 Install the QEMU guest agent/.test(await text(h, '.specs.cols-2')), await text(h, '.specs.cols-2'));
@@ -186,7 +186,7 @@ try {
   await t.waitForSelector('#link-list li');
   ok('a request shows by itself, with who asks, and what I was typing stays', await text(t, '#link-list li') === `Server 101 (${LENA}): wants to connect Accept Refuse` && await t.inputValue('#link-form [name=vmid]') === '55', await text(t, '#link-list li'));
   await t.click('[data-open=overview]'); await t.click('.server-row'); await t.waitForSelector('#charts .chart');
-  ok('a request to answer: counted on the tab', (await texts(t, '[data-tab]')).join() === 'Overview,Snapshots,Console,Sharing (1),Settings', (await texts(t, '[data-tab]')).join());
+  ok('a request to answer: counted on the tab', (await texts(t, '[data-tab]')).join() === 'Overview,Snapshots,Console,Sharing (1),Activity,Settings', (await texts(t, '[data-tab]')).join());
   await tab(t, 'sharing', '#link-list li'); await t.click('[data-unlink="101"]'); await t.waitForSelector('#link-list :text("Not connected to any server.")');
   ok('refuse: without a question, and the tab counts nothing', await t.locator('#confirm[open]').count() === 0 && await text(t, '[data-tab=sharing]') === 'Sharing');
   await h.waitForSelector('#link-list :text("Not connected to any server.")');
@@ -218,6 +218,12 @@ try {
   ok('renamed: said in the head and in the settings, which stay open', await h.getAttribute('[data-tab=settings]', 'aria-selected') === 'true' && await text(h, '.setting p') === 'box');
   await h.click('[data-rename]'); await h.waitForSelector('#prompt[open]'); await h.fill('#prompt-input', ''); await h.click('#prompt-ok'); await h.waitForSelector('.server-title h1:text-is("web01")');
   ok('rename to nothing: its usual name', row(101).label === null);
+  // What was done to it, in words, the newest first: the two renames of just now, and who did them.
+  await tab(h, 'activity', '#server-activity li');
+  const done = await texts(h, '#server-activity li');
+  ok('activity: what was done, by whom, newest first', /^Renamed .+ – You$/.test(done[0]) && /^Renamed box .+ – You$/.test(done[1]) && done.some((l) => /– An administrator$/.test(l)), done.slice(0, 3).join(' | '));
+  ok('activity: no name of an administrator, no raw action', !done.join().includes('admin@') && !/[a-z]_[a-z]/.test(done.join()), done.join(' | '));
+  await shot(h, 'activity'); await tab(h, 'settings', '.danger-zone');
 
   await h.click('[data-resize]'); await h.waitForSelector('#resize-form');
   ok('size: where we are, and what a stopped server does with it', /^web01 Change size of web01 Now: 2 cores, 4 GB memory, 32 GB disk\./.test(await text(h, '.detail-inner')) && /The server is stopped; the new size applies when you start it\./.test(await text(h, '#resize-form')) && await h.getAttribute('[name=diskGb]', 'min') === '32' && await text(h, '[name=memoryMb] option:checked') === '4 GB (now)', await text(h, '.detail-inner'));

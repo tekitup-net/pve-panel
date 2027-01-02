@@ -62,6 +62,8 @@ try {
     ok(`menu: ${title} opens, is marked, and has its address`, await current() === id && hash() === address, `${await current()} ${hash()}`);
   }
   await h.click('#nav-account'); await titled('Account');
+  await h.waitForSelector('#account-activity li');
+  ok('account: its sign-ins, with the address', /^Signed in .+ – [0-9a-f.:]+$/.test((await h.locator('#account-activity li').first().innerText()).replace(/\s+/g, ' ').trim()), await h.locator('#account-activity li').first().innerText());
   ok('menu: the address of the person opens their account, and no service is marked', hash() === '#account' && await current() === '' && (await h.textContent('#detail .lede')).includes(LENA));
 
   // ---- The addresses

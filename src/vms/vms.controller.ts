@@ -4,7 +4,7 @@ import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Put, Query
 import { RouteConfig, RouteSchema } from '@nestjs/platform-fastify';
 import { db } from '../db.js';
 import type { SignedIn } from '../common/types.js';
-import type { ServerDetail, ServerLink, Snapshot, TaskStarted, TaskState, UsagePoint } from './detail.types.js';
+import type { ServerDetail, ServerEvent, ServerLink, Snapshot, TaskStarted, TaskState, UsagePoint } from './detail.types.js';
 import { RequestsService, SIZE, SYSTEMS, type System } from './requests.service.js';
 import { ServersService } from './servers.service.js';
 import { SharingService } from './sharing.service.js';
@@ -106,6 +106,11 @@ export class VmsController {
   @Get('vms/:vmid')
   detail(@Req() req: SignedIn, @Param('vmid') vmid: string): Promise<ServerDetail> {
     return this.servers.detail(req.account, vmid);
+  }
+
+  @Get('vms/:vmid/activity')
+  activity(@Req() req: SignedIn, @Param('vmid') vmid: string): ServerEvent[] {
+    return this.servers.activity(req.account, vmid);
   }
 
   @Patch('vms/:vmid')

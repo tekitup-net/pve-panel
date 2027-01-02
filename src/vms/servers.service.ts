@@ -8,10 +8,10 @@ import { currentNotice } from '../appearance.js';
 import { diskMessage, emailConfigured, readyMessage, sendMail } from '../mail.js';
 import type { Account, SignedIn } from '../common/types.js';
 import {
-  fixedIps, guests, hasSuspended, isCustom, isSuspended, ownedGuest, usableGuest, usableRows,
+  fixedIps, guests, hasSuspended, isCustom, isSuspended, ownedGuest, ownedRow, usableGuest, usableRows,
   type Config, type ListedGuest, type ServerRow, type Status,
 } from './guests.js';
-import type { ServerDetail, TaskStarted, TaskState, UsagePoint } from './detail.types.js';
+import type { ServerDetail, ServerEvent, TaskStarted, TaskState, UsagePoint } from './detail.types.js';
 import { limitsOf, usageOf } from './quota.js';
 import { SYSTEMS, systemName } from './requests.service.js';
 import { linkRequests, linksOf, membersOf } from './sharing.service.js';
@@ -299,6 +299,24 @@ export class ServersService {
       netin: status.netin ?? 0,
       netout: status.netout ?? 0,
     };
+  }
+
+  // TekitUp: what was done to a server, for its owner, from what audit() wrote. Only since the server is theirs:
+  // a number is used again after a deletion. An administrator is never named. Requests to Support have their own page.
+  activity(account: Account, vmid: string): ServerEvent[] {
+    const row = ownedRow(account, vmid) as (ServerRow & { assigned_at: string | null }) | undefined;
+    if (!row) throw new NotFoundException('Server not found');
+    return all<{ at: string; action: string; detail: string | null; user_id: number | null; email: string | null; is_admin: number | null }>(`
+      SELECT a.created_at AS at, a.action, a.detail, a.user_id, u.email, u.is_admin
+      FROM audit_log a LEFT JOIN users u ON u.id = a.user_id
+      WHERE a.vmid = ? AND a.action NOT LIKE '%ticket%' AND (? IS NULL OR a.created_at >= datetime(?))
+      ORDER BY a.id DESC LIMIT 50`, row.vmid, row.assigned_at, row.assigned_at)
+      .map(({ at, action, detail, user_id, email, is_admin }) => {
+        const who = user_id === account.id ? 'you' : action.startsWith('admin_') || is_admin || !email ? 'us' : 'other';
+        const about = detail && who !== 'us' ? JSON.parse(detail) as Record<string, unknown> : {};
+        const note = [about.name, about.email, about.port, about.system, about.other].find((v) => typeof v === 'string' || typeof v === 'number');
+        return { at, action, who, email: who === 'other' ? email : null, note: note == null ? null : String(note).slice(0, 80) };
+      });
   }
 
   // TekitUp: the name in the panel only. provision-fr-mlh1 knows the server by its name in Proxmox.

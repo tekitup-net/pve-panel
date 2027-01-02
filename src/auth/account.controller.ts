@@ -5,14 +5,14 @@ import {
 import { RouteConfig, RouteSchema } from '@nestjs/platform-fastify';
 import type { RegistrationResponseJSON } from '@simplewebauthn/server';
 import { config } from '../config.js';
-import { audit, one } from '../db.js';
+import { all, audit, one } from '../db.js';
 import * as totp from '../totp.js';
 import * as passkeys from '../passkeys.js';
 import { Refusal } from '../common/errors.js';
 import type { SignedIn } from '../common/types.js';
 import { keyBody, oneCode, perMinute } from './auth.controller.js';
 import { AuthService, checkCodeTries, countCode } from './auth.service.js';
-import type { NewPasskeyQuestion, PasskeyAdded, PasskeyList, RecoveryCodes, TwoFactorSetup, TwoFactorState } from './auth.types.js';
+import type { AccountEvent, NewPasskeyQuestion, PasskeyAdded, PasskeyList, RecoveryCodes, TwoFactorSetup, TwoFactorState } from './auth.types.js';
 
 // Adding a passkey needs a recent sign-in (or the password), so a stolen session
 // can't quietly register the attacker's passkey.
@@ -21,6 +21,16 @@ const RECENT_SIGN_IN_S = 15 * 60;
 @Controller('api/account')
 export class AccountController {
   constructor(private readonly auth: AuthService) {}
+
+  // ---- What happened on this account ---------------------------------------------
+  // The sign-ins and what changed how one signs in, with the address: so that a person sees a visit that is not theirs.
+  @Get('activity')
+  activity(@Req() req: SignedIn): AccountEvent[] {
+    return all<AccountEvent>(`
+      SELECT created_at AS at, action, ip FROM audit_log
+      WHERE user_id = ? AND action IN ('login', 'login_failed', 'passkey_added', 'passkey_removed', 'twofa_enabled', 'twofa_disabled', 'twofa_recovery_codes')
+      ORDER BY id DESC LIMIT 20`, req.account.id);
+  }
 
   // ---- Passkeys ---------------------------------------------------------------
   @Get('passkeys')

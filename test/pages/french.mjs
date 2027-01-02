@@ -50,10 +50,10 @@ try {
   ok('the emails will follow: the account keeps the language', lang() === 'fr', String(lang()));
 
   await h.click('.server-row'); await h.waitForSelector('.tabs');
-  ok('server: its tabs and its buttons', (await h.locator('.tabs .tab').allInnerTexts()).map((t) => t.trim()).join() === 'Aperçu,Snapshots,Console,Partage,Réglages'
+  ok('server: its tabs and its buttons', (await h.locator('.tabs .tab').allInnerTexts()).map((t) => t.trim()).join() === 'Aperçu,Snapshots,Console,Partage,Activité,Réglages'
     && (await h.locator('.power button').allInnerTexts()).map((t) => t.trim()).join() === 'Démarrer,Éteindre,Redémarrer,Arrêt forcé');
   await h.waitForSelector('.chart, #charts p'); await french('server, overview'); await shot(h, 'french-server');
-  for (const [tab, wait] of [['snapshots', '#snap-form'], ['sharing', '#share-form'], ['settings', '.danger-zone']]) {
+  for (const [tab, wait] of [['snapshots', '#snap-form'], ['sharing', '#share-form'], ['activity', '#server-activity'], ['settings', '.danger-zone']]) {
     await h.click(`[data-tab=${tab}]`); await h.waitForSelector(wait); await french(`server, ${tab}`);
   }
   await shot(h, 'french-settings');
@@ -71,7 +71,7 @@ try {
   await h.click('#confirm [value=cancel]');
   await h.click('#nav-runners'); await h.waitForSelector('#runner-new'); await french('runners');
   await h.click('#nav-support'); await h.waitForSelector('#ticket-form'); await french('support'); await shot(h, 'french-support');
-  await h.click('#nav-account'); await h.waitForSelector('#security .security-card'); await french('account');
+  await h.click('#nav-account'); await h.waitForSelector('#security .security-card'); await h.waitForSelector('#account-activity'); await french('account');
 
   await h.setViewportSize({ width: 390, height: 850 }); await h.click('#sidebar-toggle'); await h.click('#nav-overview'); await h.waitForSelector('.server-row');
   ok('phone: nothing overflows on the servers', await h.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); await shot(h, 'french-phone');

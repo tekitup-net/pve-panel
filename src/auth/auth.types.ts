@@ -43,6 +43,15 @@ export interface RecoveryCodes {
 export type Activated = Me & RecoveryCodes;
 
 /** GET /api/account/2fa. required: we ask it of this account, the person cannot turn it off. */
+/** GET /api/account/activity: a sign-in, or a change to how this account signs in. */
+export interface AccountEvent {
+  /** UTC, as SQLite writes it. */
+  at: string;
+  action: string;
+  /** The address it came from. */
+  ip: string | null;
+}
+
 export interface TwoFactorState {
   enabled: boolean;
   required: boolean;

@@ -9,6 +9,7 @@ import { Icon } from '../../shared/Icon.tsx';
 import { osIcon } from '../../shared/icons.ts';
 import { client } from '../../shared/client.ts';
 import { api, bytes, confirmAction, duration, fail, promptText, toast } from '../../shared/ui.ts';
+import { Activity } from './Activity.tsx';
 import { Overview } from './Overview.tsx';
 import { Resize } from './Resize.tsx';
 import { Settings } from './Settings.tsx';
@@ -38,7 +39,7 @@ export interface ServerProps {
   back(): void;
 }
 
-type Tab = 'overview' | 'snapshots' | 'console' | 'sharing' | 'settings';
+type Tab = 'overview' | 'snapshots' | 'console' | 'sharing' | 'activity' | 'settings';
 
 const POWER_CONFIRM: Record<string, [string, string]> = {
   reboot: [t('Restart this server? Running programs will be closed.'), t('Restart')],
@@ -136,8 +137,9 @@ function Page({ vm: listed, me, sshKeys, reload, home, reopen, back }: ServerPro
     ['snapshots', t('Snapshots'), 'camera'],
     ['console', t('Console'), 'terminal'],
     ['sharing', vm.linkRequests ? `${t('Sharing')} (${vm.linkRequests})` : t('Sharing'), 'users'],
+    ['activity', t('Activity'), 'pulse'],
     ['settings', t('Settings'), 'gear'],
-  ] satisfies [Tab, string, string][]).filter(([id]) => !vm.sharedBy || (id !== 'snapshots' && id !== 'settings'));
+  ] satisfies [Tab, string, string][]).filter(([id]) => !vm.sharedBy || (id !== 'snapshots' && id !== 'activity' && id !== 'settings'));
 
   return (
     <div className="page">
@@ -166,6 +168,7 @@ function Page({ vm: listed, me, sshKeys, reload, home, reopen, back }: ServerPro
         {tab === 'snapshots' && <Snapshots vm={vm} working={working} task={task} />}
         {tab === 'console' && <Console vmid={vmid} running={running} fresh={detail.dataUpdatedAt} />}
         {tab === 'sharing' && <Sharing vm={vm} me={me} reload={reload} home={home} />}
+        {tab === 'activity' && <Activity vmid={vmid} />}
         {tab === 'settings' && <Settings vm={vm} sshKeys={sshKeys} reload={reload} resize={() => setResizing(true)} remove={remove} />}
       </section>
     </div>

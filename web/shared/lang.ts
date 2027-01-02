@@ -60,3 +60,7 @@ export function fromServer(message: string): string {
   }
   return message;
 }
+
+/** A time as SQLite writes it (UTC, 2027-01-02 11:30:00), in the words and the hour of the person. */
+export const when = (utc: string) => new Date(`${utc.replace(' ', 'T')}Z`)
+  .toLocaleString(lang, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
