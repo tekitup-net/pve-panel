@@ -21,6 +21,10 @@ export const FORGES = {
 // These two go into a shell script as they are: only what a shell reads as plain text.
 const ADDRESS = /^https:\/\/[A-Za-z0-9.-]{1,100}(:[0-9]{1,5})?(\/[A-Za-z0-9._~/-]{0,200})?$/;
 const TOKEN = /^[A-Za-z0-9_.:-]{8,300}$/;
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+// At most ten of: a name, or name:type://image.
+const LABEL = '[A-Za-z0-9_.-]{1,60}(:[A-Za-z0-9_.:/@-]{1,150})?';
+const LABELS = new RegExp(`^${LABEL}(,${LABEL}){0,9}$`);
 const SLOW = 20; // minutes: a runner that says nothing for so long did not manage
 
 /** A row of the table runners. */
@@ -30,6 +34,8 @@ interface Row {
   forge: string;
   url: string;
   token: string | null;
+  uuid: string | null;
+  labels: string | null;
   vmid: number | null;
   address: string | null;
   state: string;
@@ -65,15 +71,20 @@ export class RunnersService {
     // Said in words: the person reads it under the form.
     if (!ADDRESS.test(url)) throw new BadRequestException('The address must start with https:// and be the plain address of the project or of the forge, without ? or spaces.');
     if (!TOKEN.test(token)) throw new BadRequestException('This does not look like a registration token: copy only the token, without spaces or quotes.');
+    // A forge that has no use for them never gets them: the form does not show the field.
+    const uuid = (forge === 'forgejo' && sent.uuid?.trim()) || null;
+    const labels = ((forge === 'forgejo' || forge === 'gitea') && sent.labels?.replace(/\s+/g, '')) || null;
+    if (uuid && !UUID.test(uuid)) throw new BadRequestException('This does not look like a UUID: copy it as the forge shows it.');
+    if (labels && !LABELS.test(labels)) throw new BadRequestException('Labels look like ubuntu-latest:docker://node:lts, with commas between them.');
     if (!isMember.get(req.account.email)) {
       throw new ForbiddenException('Your account is not on our list of members. Ask us in Support to be added.');
     }
     // One statement: two requests at once cannot both pass the count.
     const made = db.prepare(`
-      INSERT INTO runners (user_id, forge, url, token)
-      SELECT :user, :forge, :url, :token
+      INSERT INTO runners (user_id, forge, url, token, uuid, labels)
+      SELECT :user, :forge, :url, :token, :uuid, :labels
       WHERE (SELECT COUNT(*) FROM runners WHERE user_id = :user) < (SELECT max_runners FROM users WHERE id = :user)`)
-      .run({ user: req.account.id, forge, url, token });
+      .run({ user: req.account.id, forge, url, token, uuid, labels });
     if (!made.changes) throw new ConflictException('You have all the runners of your quota. Delete one to start another.');
     audit(req, null, 'runner_asked', { forge, url });
     return { id: Number(made.lastInsertRowid) };

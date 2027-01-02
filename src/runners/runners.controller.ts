@@ -28,6 +28,8 @@ export class RunnersController {
         forge: { type: 'string', enum: Object.keys(FORGES) },
         url: { type: 'string', maxLength: 400 },
         token: { type: 'string', maxLength: 400 },
+        uuid: { type: 'string', maxLength: 40 },
+        labels: { type: 'string', maxLength: 400 },
       },
     },
   })
@@ -53,7 +55,7 @@ export class RunnersController {
       reply.code(404).type('text/plain').send('no runner is waiting at this address\n');
       return;
     }
-    reply.type('text/plain').send(`FORGE=${row.forge}\nURL=${row.url}\nTOKEN=${row.token}\nNAME=tekitup-${row.id}\n`);
+    reply.type('text/plain').send(`FORGE=${row.forge}\nURL=${row.url}\nTOKEN=${row.token}\nNAME=tekitup-${row.id}\nUUID=${row.uuid ?? ''}\nLABELS=${row.labels ?? ''}\n`);
   }
 
   @Public()

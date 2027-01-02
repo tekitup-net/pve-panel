@@ -126,10 +126,12 @@ try {
   await shot('notice');
   await at('#runners', 'CI runners');
   ok('notice: there when a page opens, whatever the page', await h.locator('#site-notice').isVisible() && await h.textContent('#site-notice') === 'Maintenance on Monday');
+  await h.click('#site-notice button'); await h.waitForSelector('#site-notice', { state: 'hidden' });
   await at('', 'CI runners'); await h.click('#nav-overview'); await titled('Servers');
+  ok('notice: closed with its cross, and it stays closed on the next page', await h.locator('#site-notice').isHidden());
   const quiet = Date.now();
   await notice('Maintenance is over'); await h.waitForSelector('#site-notice:text-is("Maintenance is over")');
-  ok('notice: follows a change', true);
+  ok('notice: another message shows again after a closed one', await h.locator('#site-notice').isVisible());
   await notice(''); await h.waitForFunction(() => document.querySelector('#site-notice').hidden);
   ok('notice: goes when there is none', await h.textContent('#site-notice') === '');
   ok('refresh: every 10 s when nothing is expected', every(quiet, 10), rhythm(quiet).join());

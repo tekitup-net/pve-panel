@@ -1043,8 +1043,9 @@ dialog::backdrop { background: color-mix(in srgb, #0b151b 42%, transparent); bac
 .members { list-style: none; max-width: 520px; margin: 16px 0; padding: 0; }
 .members li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
 /* TekitUp: the message of the administrators, above everything */
-.site-notice { grid-column: 1 / -1; margin: 0; padding: 12px clamp(18px, 4vw, 32px); white-space: pre-line; overflow-wrap: anywhere; font-weight: 500; color: var(--ink); background: color-mix(in srgb, var(--warn) 16%, var(--surface)); border-bottom: 1px solid color-mix(in srgb, var(--warn) 45%, var(--line)); }
+.site-notice { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; grid-column: 1 / -1; margin: 0; padding: 12px clamp(18px, 4vw, 32px); white-space: pre-line; overflow-wrap: anywhere; font-weight: 500; color: var(--ink); background: color-mix(in srgb, var(--warn) 16%, var(--surface)); border-bottom: 1px solid color-mix(in srgb, var(--warn) 45%, var(--line)); }
 .site-notice[hidden] { display: none; }
+.site-notice .icon-btn { flex: none; width: 28px; height: 28px; margin: -3px 0; }
 .shell:has(> .site-notice:not([hidden])) { grid-template-rows: auto 1fr; }
 @media (max-width: 860px) {
   /* One column: the bar and the page keep their own height, also when the page is shorter than the screen. */

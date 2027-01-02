@@ -218,6 +218,9 @@ db.exec(`CREATE TABLE IF NOT EXISTS runners (
   state TEXT NOT NULL DEFAULT 'asked', error TEXT,
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 )`);
+// uuid: a recent Forgejo gives one with the token. labels: what the jobs ask for with runs-on, the choice of the person.
+addColumn('runners', 'uuid', 'TEXT');
+addColumn('runners', 'labels', 'TEXT');
 // TekitUp: websites, see sites/. A name leads to the IPv6 address that its server had when the name was made.
 db.exec(`CREATE TABLE IF NOT EXISTS sites (
   name TEXT PRIMARY KEY,

@@ -119,7 +119,8 @@ function RunnerForm({ refresh }: { refresh(): Promise<unknown> }) {
     const typed = new FormData(form);
     setBusy(true);
     try {
-      await post('/api/runners', { forge, url: String(typed.get('url')).trim(), token: String(typed.get('token')).trim() } satisfies NewRunner);
+      const field = (name: string) => String(typed.get(name) ?? '').trim();
+      await post('/api/runners', { forge, url: field('url'), token: field('token'), uuid: field('uuid') || undefined, labels: field('labels') || undefined } satisfies NewRunner);
       toast(t('The runner is starting. It is online in a few minutes.'));
       form.reset();
       setForge('github');
@@ -152,6 +153,19 @@ function RunnerForm({ refresh }: { refresh(): Promise<unknown> }) {
           <input name="token" required maxLength={300} spellCheck={false} autoComplete="off" placeholder={token} />
           <span className="hint" id="runner-help">{help}</span>
         </label>
+        {forge === 'forgejo' && (
+          <label>
+            UUID
+            <input name="uuid" maxLength={36} spellCheck={false} autoComplete="off" placeholder="33834eef-e758-48c4-a676-1745426747aa" />
+            <span className="hint">{t('Leave empty if your forge gives only a token.')}</span>
+          </label>
+        )}
+        {(forge === 'forgejo' || forge === 'gitea') && (
+          <label>
+            {t('Labels')}
+            <input name="labels" maxLength={300} spellCheck={false} placeholder="ubuntu-latest:docker://node:lts" />
+          </label>
+        )}
         <div className="row"><button className="btn primary" disabled={busy}>{t('Start the runner')}</button></div>
         <p className="hint">{t('For private projects only.')}</p>
       </form>

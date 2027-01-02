@@ -26,4 +26,8 @@ export interface NewRunner {
   forge: Forge;
   url: string;
   token: string;
+  /** Forgejo: the UUID that a recent one shows with the token. */
+  uuid?: string;
+  /** Forgejo and Gitea: the labels of the runner, separated by commas. */
+  labels?: string;
 }

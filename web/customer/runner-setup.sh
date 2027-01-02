@@ -17,8 +17,10 @@ run() { "$@" >/tmp/runner-step.log 2>&1 || failed "$1 $2: $(tail -n 1 /tmp/runne
 
 config=$(curl -fsS6 -m 30 --retry 10 --retry-delay 6 --retry-all-errors "$PANEL/api/runner/config") || exit 1 # nobody to tell
 value() { printf '%s\n' "$config" | sed -n "s/^$1=//p" | head -n 1; }
-FORGE=$(value FORGE); URL=$(value URL); TOKEN=$(value TOKEN); NAME=$(value NAME)
+FORGE=$(value FORGE); URL=$(value URL); TOKEN=$(value TOKEN); NAME=$(value NAME); UUID=$(value UUID); LABELS=$(value LABELS)
 [ -n "$FORGE" ] && [ -n "$URL" ] && [ -n "$TOKEN" ] && [ -n "$NAME" ] || failed "the panel gave no complete answer"
+# Said at once: a runner that registers waits for ever for a forge that does not answer (2027-01-02).
+curl -sS -m 20 -o /dev/null "$URL" 2>/tmp/runner-step.log || failed "this runner cannot reach $URL: $(tail -n 1 /tmp/runner-step.log)"
 
 run apt-get update
 run apt-get install -y docker.io git curl ca-certificates tar xz-utils
@@ -73,16 +75,30 @@ case $FORGE in
     [ -n "$version" ] || failed "could not find the last version of the Forgejo runner"
     run curl -fsSL -m 600 -o /usr/local/bin/forgejo-runner "https://code.forgejo.org/forgejo/runner/releases/download/v$version/forgejo-runner-$version-linux-amd64"
     run chmod +x /usr/local/bin/forgejo-runner
-    # "register" is deprecated there, and still works: the new way wants a file written by hand on the forge.
-    run su runner -c "cd /home/runner && forgejo-runner register --no-interactive --instance '$URL' --token '$TOKEN' --name '$NAME' --labels 'docker:docker://node:lts,ubuntu-latest:docker://node:lts'"
-    unit "/usr/local/bin/forgejo-runner daemon"
+    LABELS=${LABELS:-docker:docker://node:lts,ubuntu-latest:docker://node:lts}
+    if [ -n "$UUID" ]; then
+      # A recent Forgejo gives a UUID with the token: both go in the configuration, and nothing is registered.
+      (umask 077
+        { printf 'server:\n  connections:\n    forge:\n      url: "%s"\n      uuid: "%s"\n      token: "%s"\nrunner:\n  labels:\n' "$URL" "$UUID" "$TOKEN"
+          printf '%s\n' "$LABELS" | tr ',' '\n' | sed 's/.*/    - "&"/'; } >/home/runner/config.yml)
+      run chown runner:runner /home/runner/config.yml
+      unit "/usr/local/bin/forgejo-runner daemon --config /home/runner/config.yml"
+      # It leaves at once when the forge refuses it, and systemd starts it again after 10 s: its last word is the reason.
+      sleep 20
+      [ "$(systemctl show -p NRestarts --value ci-runner.service)" = 0 ] && systemctl is-active --quiet ci-runner.service \
+        || failed "the forge refused this runner: $(journalctl -u ci-runner.service -o cat | grep '^Error: ' | tail -n 1)"
+    else
+      # An older Forgejo gives one token. "register" is deprecated, and still works for it.
+      run timeout 120 su runner -c "cd /home/runner && forgejo-runner register --no-interactive --instance '$URL' --token '$TOKEN' --name '$NAME' --labels '$LABELS'"
+      unit "/usr/local/bin/forgejo-runner daemon"
+    fi
     ;;
   gitea)
     version=$(curl -fsSL -m 30 https://dl.gitea.com/gitea-runner/version.json 2>/dev/null | sed -n 's/.*"version" *: *"\([0-9.]*\)".*/\1/p' | head -n 1)
     [ -n "$version" ] || failed "could not find the last version of the Gitea runner"
     run curl -fsSL -m 600 -o /usr/local/bin/gitea-runner "https://dl.gitea.com/gitea-runner/$version/gitea-runner-$version-linux-amd64"
     run chmod +x /usr/local/bin/gitea-runner
-    run su runner -c "cd /home/runner && gitea-runner register --no-interactive --instance '$URL' --token '$TOKEN' --name '$NAME' --labels 'ubuntu-latest:docker://docker.gitea.com/runner-images:ubuntu-latest'"
+    run timeout 120 su runner -c "cd /home/runner && gitea-runner register --no-interactive --instance '$URL' --token '$TOKEN' --name '$NAME' --labels '${LABELS:-ubuntu-latest:docker://docker.gitea.com/runner-images:ubuntu-latest}'"
     unit "/usr/local/bin/gitea-runner daemon"
     ;;
   *) failed "the forge $FORGE is unknown here" ;;

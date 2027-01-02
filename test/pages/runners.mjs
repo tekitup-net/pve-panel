@@ -38,7 +38,7 @@ try {
   ok('GitHub: address of the repository, logos in place of names', /Repository/.test(await h.textContent('#runner-url-label')) && /New self-hosted runner/.test(await h.textContent('#runner-help')) && await h.locator('#runner-form .choice .choice-ico svg').count() === 4 && await h.locator('#runner-form .choice:has-text("Forgejo / Codeberg")').count() === 1);
   await shot(h, 'runners-empty');
   await h.click('label:has([name=forge][value=gitlab])');
-  ok('GitLab: address of the instance and glrt- token', /Address/.test(await h.textContent('#runner-url-label')) && /glrt-/.test(await h.getAttribute('#runner-form [name=token]', 'placeholder')) && /New project runner/.test(await h.textContent('#runner-help')));
+  ok('GitLab: address of the instance and glrt- token', /Address/.test(await h.textContent('#runner-url-label')) && /glrt-/.test(await h.getAttribute('#runner-form [name=token]', 'placeholder')) && /New project runner/.test(await h.textContent('#runner-help')) && await h.locator('#runner-form [name=uuid], #runner-form [name=labels]').count() === 0);
   await shot(h, 'runners-gitlab');
   await h.click('label:has([name=forge][value=github])');
   await h.fill('#runner-form [name=url]', 'http://github.com/lena/project'); await h.fill('#runner-form [name=token]', 'A1B2C3D4E5F6G7H8I9J0K1L2M3N4O');
@@ -68,7 +68,12 @@ try {
   await h.waitForSelector('#runner-form'); ok('admin: saved', db.prepare('SELECT max_runners m FROM users WHERE id = ?').get(u).m === 2);
   await h.waitForSelector('#runner-form'); await h.click('label:has([name=forge][value=forgejo])');
   await h.fill('#runner-form [name=url]', 'https://codeberg.org'); await h.fill('#runner-form [name=token]', 'wrong-token-0123456789');
+  await h.fill('#runner-form [name=uuid]', '33834eef"x: y'); await h.click('#runner-form button'); await h.waitForFunction(() => /UUID/.test(document.querySelector('#runner-error').textContent));
+  ok('Forgejo: a UUID that is not one is refused', db.prepare("SELECT COUNT(*) n FROM runners WHERE forge = 'forgejo'").get().n === 0);
+  await h.fill('#runner-form [name=uuid]', '33834eef-e758-48c4-a676-1745426747aa'); await h.fill('#runner-form [name=labels]', 'debian:docker://node:lts');
+  await shot(h, 'runners-forgejo');
   await h.click('#runner-form button'); await h.waitForSelector('#runner-list tr:nth-child(2)');
+  ok('Forgejo: the UUID and the labels are kept', db.prepare("SELECT uuid || ' ' || labels v FROM runners WHERE forge = 'forgejo'").get().v === '33834eef-e758-48c4-a676-1745426747aa debian:docker://node:lts');
   db.exec("UPDATE runners SET vmid = 1101, address = '2a0c:b641:891:1::43', state = 'starting' WHERE forge = 'forgejo'");
   await vm('2a0c:b641:891:1::43', { state: 'failed', error: 'su runner: Error: Failed to register runner: unregistered runner' });
   await h.waitForSelector('#runner-list .pill-failed'); ok('failure: the reason is shown', /Failed to register runner/.test(await h.textContent('#runner-list')));

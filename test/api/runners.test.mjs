@@ -11,6 +11,7 @@ let tom;
 let admin;
 let db;
 const github = { forge: 'github', url: 'https://github.com/lena/project/', token: 'AAAAAAAABBBBBBBBCCCCCCCC' };
+const forgejo = { forge: 'forgejo', url: 'https://codeberg.org', token: 'd4fe2db46a4c6bdc434a9ce3378d9a1489c1b30e', uuid: '33834EEF-e758-48c4-a676-1745426747aa', labels: 'ubuntu-latest:docker://node:lts, self-hosted:host' };
 const rows = () => db.prepare('SELECT id, user_id, forge, url, token, state, error FROM runners ORDER BY id').all().map((r) => ({ ...r }));
 /** What the VM of a runner sends: nginx gives its address, and the panel believes the first one. */
 const vm = (address, p, body) => fetch(stack.customerUrl + p, {
@@ -34,7 +35,8 @@ test('a member asks for a runner inside their own count, and sees only theirs', 
   db.prepare('UPDATE users SET max_runners = 1').run();
   assert.equal((await tom.post('/api/runners', github)).status, 403, 'not in the list of members');
   // Not more than 10 requests a minute from one address: the count of this file stays under it.
-  for (const bad of [{ url: 'http://github.com/a/b' }, { url: 'https://github.com/a/$(id);reboot' }, { token: "x';id;'" }, { forge: 'svn' }]) {
+  for (const bad of [{ url: 'http://github.com/a/b' }, { url: 'https://github.com/a/$(id);reboot' }, { token: "x';id;'" }, { forge: 'svn' },
+    { ...forgejo, labels: "a:docker://b';id;'" }]) {
     assert.equal((await lena.post('/api/runners', { ...github, ...bad })).status, 400, JSON.stringify(bad));
   }
   const both = await Promise.all([lena.post('/api/runners', github), lena.post('/api/runners', github)]);
@@ -49,7 +51,9 @@ test('a member asks for a runner inside their own count, and sees only theirs', 
   // The admin gives her one more.
   assert.equal((await admin.patch(`/api/admin/users/${lena.userId}`, { maxRunners: 2 })).status, 200);
   assert.equal((await admin.get('/api/admin/users')).json.find((u) => u.id === lena.userId).maxRunners, 2);
-  assert.equal((await lena.post('/api/runners', { forge: 'gitlab', url: 'https://gitlab.com', token: 'glrt-abcdef_123456' })).status, 201);
+  // A UUID and labels are kept for the forges that use them, and dropped for the others.
+  assert.equal((await lena.post('/api/runners', forgejo)).status, 201);
+  assert.deepEqual({ ...db.prepare("SELECT uuid, labels FROM runners WHERE forge = 'forgejo'").get() }, { uuid: forgejo.uuid, labels: 'ubuntu-latest:docker://node:lts,self-hosted:host' });
 });
 
 test('the VM of a runner gets its token at its own address only, until it says how it went', async () => {
@@ -61,13 +65,14 @@ test('the VM of a runner gets its token at its own address only, until it says h
   assert.equal((await vm('2a0c:b641:891:1::44', '/api/runner/config')).status, 404, 'another address');
   // The admin sees whose runner a VM is, and cannot give it to somebody as a server.
   db.prepare('UPDATE runners SET vmid = 102 WHERE id = ?').run(second.id);
-  assert.deepEqual((await admin.get('/api/admin/vms')).json.find((v) => v.vmid === 102).runner, { vmid: 102, email: 'lena@example.com', forge: 'gitlab', url: 'https://gitlab.com' });
+  assert.deepEqual((await admin.get('/api/admin/vms')).json.find((v) => v.vmid === 102).runner, { vmid: 102, email: 'lena@example.com', forge: 'forgejo', url: 'https://codeberg.org' });
   assert.equal((await admin.put('/api/admin/vms/102', { userId: tom.userId })).status, 400);
   assert.equal((await fetch(`${stack.customerUrl}/runner-setup.sh`)).status, 200, 'the VM downloads it without a session');
   assert.equal((await vm('203.0.113.7', '/api/runner/config')).status, 404);
   assert.equal(await (await vm('2a0c:b641:891:1:0:0:0:42', '/api/runner/config')).text(),
-    `FORGE=github\nURL=https://github.com/lena/project\nTOKEN=${github.token}\nNAME=tekitup-${first.id}\n`);
-  assert.match(await (await vm('2a0c:b641:891:1::43', '/api/runner/config')).text(), /^FORGE=gitlab\nURL=https:\/\/gitlab\.com\nTOKEN=glrt-abcdef_123456\n/);
+    `FORGE=github\nURL=https://github.com/lena/project\nTOKEN=${github.token}\nNAME=tekitup-${first.id}\nUUID=\nLABELS=\n`);
+  assert.equal(await (await vm('2a0c:b641:891:1::43', '/api/runner/config')).text(),
+    `FORGE=forgejo\nURL=https://codeberg.org\nTOKEN=${forgejo.token}\nNAME=tekitup-${second.id}\nUUID=${forgejo.uuid}\nLABELS=ubuntu-latest:docker://node:lts,self-hosted:host\n`);
 
   assert.equal((await vm('2a0c:b641:891:1::44', '/api/runner/state', { state: 'online' })).status, 404);
   assert.equal((await vm('2a0c:b641:891:1::42', '/api/runner/state', { state: 'gone' })).status, 400);

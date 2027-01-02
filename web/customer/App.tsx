@@ -10,6 +10,7 @@ import type { Account, Server } from '../../src/vms/vms.types.ts';
 import { get, post } from '../shared/api.ts';
 import { Brand } from '../shared/Brand.tsx';
 import { Entry } from '../shared/Entry.tsx';
+import { Icon } from '../shared/Icon.tsx';
 import { applyTheme, isDark } from '../shared/icons.ts';
 import { client } from '../shared/client.ts';
 import { SignIn } from '../shared/signin/SignIn.tsx';
@@ -42,6 +43,8 @@ const addressOf = (view: View) => (view.at === 'overview' ? location.pathname
   : `#${view.at}`);
 
 // TekitUp: the panel opens on the service that the person used last.
+// The message that this browser closed. Another message shows again: the choice is about one text.
+const closedNotice = (text?: string) => { try { if (text) localStorage.setItem('notice-closed', text); return localStorage.getItem('notice-closed'); } catch { return text ?? null; } };
 const lastService = (name?: string) => { try { if (name) localStorage.setItem('service', name); return localStorage.getItem('service'); } catch { return null; } };
 
 /** The page that the address asks for, or without an address the service used last. `on`: the services that are on. */
@@ -142,6 +145,7 @@ const unread = (list: TicketList | null) => list?.tickets.filter((t) => t.unread
 
 function Panel({ me, brand, signOut }: { me: Me; brand: Promise<string>; signOut(): void }) {
   const [account, setAccount] = useState(UNKNOWN);
+  const [closed, setClosed] = useState(() => closedNotice());
   const [servers, setServers] = useState<Server[]>([]);
   // The lists of the services, for the numbers of the menu and for their pages. null: the service is off.
   const [runners, setRunners] = useState<RunnerList | null>(null);
@@ -284,7 +288,10 @@ function Panel({ me, brand, signOut }: { me: Me; brand: Promise<string>; signOut
   const vm = page?.at === 'server' ? servers.find((v) => v.vmid === page.vmid) : undefined;
   return (
     <div id="app-view" className={menuOpen ? 'shell nav-open' : 'shell'}>
-      <p id="site-notice" className="site-notice" role="status" hidden={!account.notice}>{account.notice}</p>
+      <p id="site-notice" className="site-notice" role="status" hidden={!account.notice || account.notice === closed}>
+        {account.notice}
+        <button className="icon-btn" aria-label={t('Close')} onClick={() => setClosed(closedNotice(account.notice))}><Icon name="close" size={16} /></button>
+      </p>
       {/* On a phone, choosing something in the menu closes it. */}
       <aside className="sidebar" onClick={(e) => { if ((e.target as Element).closest('.nav-item')) setMenuOpen(false); }}>
         <div className="side-top">
